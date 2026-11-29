@@ -325,6 +325,22 @@ const TMP_V2 = new THREE.Vector3()
 const TMP_Q2 = new THREE.Quaternion()
 /** ท่าพักว่าง ๆ สำหรับข้อต่อที่ไม่มี rest เก็บไว้ — อ่านอย่างเดียว ห้ามเขียนทับ */
 const IDENT_Q = new THREE.Quaternion()
+/** แขนเสื้อท่า skate (ดูลูปเฟรม): แกนกล่อง / ข้อไหล่ / ชายแขนเสื้อ / ทิศ — ใช้ซ้ำทุกเฟรม */
+const YOKE_UP = new THREE.Vector3(0, 1, 0)
+const YOKE_A = new THREE.Vector3()
+const YOKE_B = new THREE.Vector3()
+const YOKE_D = new THREE.Vector3()
+const YOKE_Q = new THREE.Quaternion()
+/** ต้นแขนท่า skate (ดูลูปเฟรม): รอยต่อกับท่อนล่าง / โคนในแขนเสื้อ / ทิศ */
+const BICEP_J = new THREE.Vector3()
+const BICEP_S = new THREE.Vector3()
+const BICEP_D = new THREE.Vector3()
+/** ครึ่งความกว้างหน้าตัดของแขนเสื้อ (สเปซของ mesh) — ระยะที่ขอบบนสูงกว่าแกนตอนแขนเสื้อนอนราบ */
+function halfWidth(mesh) {
+  mesh.geometry.computeBoundingBox()
+  const bb = mesh.geometry.boundingBox
+  return (bb.max.x - bb.min.x) / 2
+}
 
 /**
  * เลื่อนข้อต่อออกจากตำแหน่งตั้งต้น — จำตำแหน่งเดิมไว้ครั้งแรกแล้วเขียนทับจากค่านั้นทุกเฟรม
@@ -737,6 +753,12 @@ export function Mascot({
   skydive = false,
   /** ท่ายืนเล่นสเก็ต — ย่อเข่าลึก บิดลำตัว กางแขนเป็น T (ดูภาพ ref 12739:335) */
   skate = false,
+  /**
+   * ข้อต่อแขนแบบไร้รอยต่อ (ท่า skate เท่านั้น): ต้นแขนเล็งไปต่อกับท่อนล่าง แขนเสื้อจากไหล่ถึงชายแขนเสื้อ
+   * เสมอบ่า — สำหรับจอที่มองตัวละครจากข้าง (SkateStory) ซึ่งเห็นช่องที่ข้อศอก/ไหล่ชัด
+   * ปิดเป็นค่าตั้งต้น: hero จูนท่าแขนกับริกเดิม เปิดแล้วหน้าตาแขนใน hero เปลี่ยน
+   */
+  seamArms = false,
   /**
    * ปั้นหน้าการ์ตูน (ตาขาว คิ้ว ปาก) หรือไม่ — ค่าเริ่มต้นตามโหมด skate
    *
@@ -1216,9 +1238,13 @@ export function Mascot({
         map: tex,
         transparent: true,
         depthWrite: false,
+        /**
+         * ดึงเข้าหากล้องแค่พอชนะผิวหน้าที่มันแปะอยู่ (ห่าง 0.002) — เดิม −4 แรงจนชนะผมข้างหน้า (จอน) ด้วย
+         * มุม 3/4 ตาขาว/คิ้วเลยวาดทับผม หน้าดูเป็นสติกเกอร์ลอย ไม่ติดผิว
+         */
         polygonOffset: true,
-        polygonOffsetFactor: -4,
-        polygonOffsetUnits: -4,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
       })
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(W, H), mat)
       plane.castShadow = false
@@ -1580,6 +1606,11 @@ export function Mascot({
          * สิ่งที่สำเนาต้องใช้จริง ๆ ตั้งเองด้านล่างทีละตัว
          */
         o.userData = {}
+        // ต้นแขนท่า skate ต้องยังเป็นชิ้นแยก (ไม่ถูกรวมเมช) และรู้ช่วงของตัวเอง — ลูปเฟรมเล็งมันทุกเฟรม
+        if (from[i] === src.bicep) {
+          o.userData.noMerge = true
+          o.userData.bicep = { ...from[i].userData.bicep }
+        }
         // local ใหม่ = M · local เดิม · M — เท่ากับกลับเครื่องหมาย x ของตำแหน่ง
         // และกลับเครื่องหมาย y,z ของ quaternion
         o.position.x = -o.position.x
@@ -1591,7 +1622,7 @@ export function Mascot({
       shoulder.userData = {
         outward,
         yoke: ud.yoke ? map.get(ud.yoke) : undefined,
-        cuff: ud.cuff ? { mesh: map.get(ud.cuff.mesh), len: ud.cuff.len } : undefined,
+        cuff: ud.cuff ? { mesh: map.get(ud.cuff.mesh), len: ud.cuff.len, start: ud.cuff.start } : undefined,
         armAxis: ud.armAxis ? new THREE.Vector3(-ud.armAxis.x, ud.armAxis.y, ud.armAxis.z) : undefined,
         len: ud.len,
       }
@@ -1633,7 +1664,14 @@ export function Mascot({
       elbow.userData.rest = elbow.quaternion.clone()
       wrist.userData.rest = wrist.quaternion.clone()
       model.updateMatrixWorld(true)
-      return { shoulder, elbow, wrist, outward }
+      // รอยต่อต้นแขน-ท่อนล่างของสำเนา: วัดที่ท่าพักที่เพิ่งตั้ง (ท่อนล่างเพิ่งถูกหมุนเข้าแกนแขน)
+      const bicep = src.bicep ? map.get(src.bicep) : undefined
+      if (bicep?.userData.bicep && axisLocal) {
+        elbow.updateMatrix()
+        elbow.userData.junction = axisLocal.clone().normalize().multiplyScalar(bicep.userData.bicep.end)
+          .applyMatrix4(elbow.matrix.clone().invert())
+      }
+      return { shoulder, elbow, wrist, outward, bicep }
     }
 
     /**
@@ -2430,6 +2468,7 @@ export function Mascot({
       cuff.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
       cuff.mesh.position.copy(axis).multiplyScalar(cuffStart + cuffLen / 2)
       cuff.len = cuffLen
+      cuff.start = cuffStart
 
       /**
        * 1b) บ่า = "ตัวอุดข้างใน" ไม่ใช่ผิวที่เห็น
@@ -2458,6 +2497,12 @@ export function Mascot({
         yoke.geometry = rounded(cross, yokeHi - yokeLo, depth, bevel)
         yoke.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis)
         yoke.position.copy(axis).multiplyScalar((yokeLo + yokeHi) / 2)
+        /* ท่า skate: บ่าถูกจัดรูปใหม่ทุกเฟรม (ดู "บ่าท่า skate" ในลูปเฟรม) — ปั้นเป็นกล่องสูง 1 แล้วยืดด้วยสเกล y */
+        if (skate && seamArms) {
+          yoke.geometry.dispose()
+          yoke.geometry = rounded(cross, 1, depth, bevel)
+          rig.current.yokeFollow = true
+        }
       }
 
       // 2) ขยับกลุ่มมือทั้งก้อน — สองทิศพร้อมกัน
@@ -2504,22 +2549,19 @@ export function Mascot({
       arm.shoulder.add(forearm)
 
       /**
-       * 4) ท่า skate: ย้ายจุดหมุนศอกไปไว้ "รอยต่อต้นแขนกับท่อนล่าง" (ปลายกล่องข้อ 3) ของไม่ขยับ
+       * 4) ท่า skate: จำ "รอยต่อต้นแขนกับท่อนล่าง" ไว้ในสเปซของศอก — ต้นแขนเล็งหาจุดนี้ทุกเฟรม
        *
        * กล่องข้อ 3 คือต้นแขนใต้แขนเสื้อ เป็นลูกของไหล่ ส่วนท่อนล่าง (ชิ้นผิวของ GLB) กับมือเป็นลูก
-       * ของศอก — แต่จุดหมุนศอกของ GLB อยู่ปลายแขนเสื้อ (วัดแล้ว 0.397 ตามแกน) ไม่ใช่ปลายต้นแขน
-       * (armEnd 0.774) งอศอก (elbowX/Y/Z) หรือขยายศอก (foreScale) ท่อนล่างจึงเหวี่ยง/ยืดจากกลาง
-       * ต้นแขน หลุดจากปลายต้นแขน — แขนขาดที่ข้อศอก (มุมกล้อง hero บังไว้ มุมข้างของ SkateStory เห็นชัด)
-       * ย้ายจุดหมุนแล้วชดเชยตำแหน่งลูกกลับเท่าเดิม ท่านี้ไม่เปลี่ยน แต่งอ/ขยายแล้วท่อนล่างต่อจาก
-       * ปลายต้นแขนเสมอ · ท่ายืน (ฉาก joespresso) คงจุดหมุนเดิม
+       * ของศอก ซึ่งจุดหมุนอยู่ปลายแขนเสื้อ (0.397 ตามแกน) ไม่ใช่ปลายต้นแขน (armEnd 0.774) — งอศอก
+       * (elbowX/Y/Z) หรือขยายศอก (foreScale) แล้วท่อนล่างเหวี่ยงไปจากปลายต้นแขน แขนขาดที่ข้อศอก
+       * ไม่ย้ายจุดหมุน (เคยย้ายแล้ว ท่าแขน hero ที่จูนไว้เพี้ยนทั้งหมด) — ให้ต้นแขนตามไปต่อแทน:
+       * จุดรอยต่อติดไปกับศอก (หมุน/ขยายตาม) แล้วต้นแขนเอียง/ยืดจากในแขนเสื้อไปถึงจุดนั้น (ดูลูปเฟรม)
        */
-      if (skate) {
-        const want = axis.clone().multiplyScalar(armEnd)
-        const delta = want.clone().sub(arm.elbow.position)
-        arm.elbow.position.copy(want)
-        const inLocal = delta.applyQuaternion(arm.elbow.quaternion.clone().invert()).divide(arm.elbow.scale)
-        arm.elbow.children.forEach((c) => c.position.sub(inLocal))
-        arm.elbow.updateMatrixWorld(true)
+      if (skate && seamArms) {
+        arm.elbow.updateMatrix()
+        arm.elbow.userData.junction = axis.clone().multiplyScalar(armEnd).applyMatrix4(arm.elbow.matrix.clone().invert())
+        forearm.userData.bicep = { start: cuffEnd - 0.05, len: armEnd - cuffEnd + 0.1, end: armEnd }
+        arm.bicep = forearm
       }
 
       // ท่อนล่างทั้งก้อน = กล่องท่อนแขน + กลุ่มศอก (ซึ่งพามือกับนิ้วไปด้วย)
@@ -2708,6 +2750,7 @@ export function Mascot({
         else toonHand(armPoint, 'point')
         softenArm(armPoint)
       }
+      if (armPoint.bicep) rig.current.pointBicep = armPoint.bicep
       rig.current.pointMerged = mergeArm(armPoint)
     }
 
@@ -2867,7 +2910,28 @@ export function Mascot({
       )
       /* แก้วไม่ใช่แขน — ปล่อยทรงเดิม */
       if (toonArms) softenArm(armMug, mug)
+      if (armMug.bicep) rig.current.mugBicep = armMug.bicep
       rig.current.mugMerged = mergeArm(armMug)
+      /**
+       * ขอบบนของตัวเสื้อ (สเปซ model) — แขนเสื้อท่า skate กดปลายในให้ขอบบนเสมอระดับนี้ (ดูลูปเฟรม)
+       * วัดจากชิ้นสีเสื้อที่ไม่ใช่แขน · วัดแล้ว −0.62 ส่วนจุดหมุนไหล่ตั้งต้นอยู่ −0.745 (ต่ำกว่า 0.125)
+       */
+      if (skate && seamArms) {
+        model.updateMatrixWorld(true)
+        const inv = model.matrixWorld.clone().invert()
+        const under = (o, root) => {
+          for (let p = o; p; p = p.parent) if (p === root) return true
+          return false
+        }
+        let top = -Infinity
+        model.traverse((o) => {
+          if (!o.isMesh || !o.visible || hexOfMesh(o) !== 'ede2cf') return
+          if (under(o, armPoint.shoulder) || under(o, armMug.shoulder)) return
+          o.geometry.computeBoundingBox()
+          top = Math.max(top, o.geometry.boundingBox.clone().applyMatrix4(inv.clone().multiply(o.matrixWorld)).max.y)
+        })
+        if (Number.isFinite(top)) rig.current.shoulderTop = top
+      }
       rig.current.armTubes = [armPoint, armMug]
         .map((a) => a?.shoulder.userData.tubeUpdate)
         .filter(Boolean)
@@ -2892,7 +2956,7 @@ export function Mascot({
     model.userData.headGroup = g
     model.userData.eyes = parts.eye
 
-  }, [model, skate, cartoonFace, toonArms])
+  }, [model, skate, cartoonFace, toonArms, seamArms])
 
   /**
    * สลับ "เนื้อแขน" เป็นของ lumberjack — ริกไม่ถูกแตะเลย
@@ -4109,6 +4173,78 @@ export function Mascot({
        */
       if (r.pointShoulder) r.pointShoulder.scale.setScalar(armScale)
       if (r.mugShoulder) r.mugShoulder.scale.setScalar(armScale)
+      /**
+       * แขนเสื้อท่า skate: บ่า + แขนเสื้อเป็นท่อนตรงเดียว จาก "ข้อไหล่ในลำตัว" ถึงชายแขนเสื้อ
+       *
+       * ท่า skate ดันไหล่ออกนอกตัว (aimOut 0.365 / mugOut 0.52) และกดลง (aimUp/mugUp) จุดหมุนไหล่
+       * จึงลอยอยู่นอกลำตัว — บ่าที่ปั้นตามแกนแขนครั้งเดียว (ข้อ 1b ใน rebuildForearm) โผล่เป็นท่อน
+       * เปลือยระหว่างตัวกับแขนเสื้อ ขอบบน z-fight กับผิวลำตัวเป็นฟันเลื่อย ปลายในเป็นก้อนข้างคอ
+       * เคยให้บ่าอย่างเดียวเอียงไปหาตัว — หักมุมกับแขนเสื้อ มุมแขนเสื้อโผล่เป็นปีก (เห็นใน hero)
+       *
+       * ตอนนี้ทั้งสองชิ้นเล็งแนวเดียวกัน: ปลายในที่ข้อไหล่ตั้งต้น (ก่อนดันออก อยู่ในลำตัว กดลง
+       * ตามความเอียง ให้ขอบบนเสมอไหล่) ปลายนอกที่ชายแขนเสื้อเดิมบนแกนแขน แขนเสื้อยาวเท่าเดิมอยู่
+       * ท่อนนอก บ่าจมในแขนเสื้อ 55% ของความยาว (หน้าตัดเล็กกว่า 4% จึงซ่อนอยู่ข้างใน)
+       * ต้นแขนโผล่จากชายแขนเสื้อตามแกนแขน — ชายแขนเสื้อกว้างกว่าต้นแขน (0.95F กับ 0.78F)
+       * มุมระหว่างสองท่อนจึงอ่านเป็นแขนออกจากแขนเสื้อแขนสั้น ไม่ใช่ข้อต่อหัก
+       */
+      /**
+       * ต้นแขนท่า skate: จากในแขนเสื้อไปถึงรอยต่อกับท่อนล่าง (จุดที่ติดไปกับศอก) ทุกเฟรม
+       * ท่อนล่างกับมืออยู่ที่เดิมตามท่าที่จูน — ต้นแขนเป็นฝ่ายเอียง/ยืดไปต่อ แขนจึงไม่ขาดที่ข้อศอก
+       */
+      /* แขนชี้เท่านั้น — แขนถือแก้วเป็นสำเนากลับด้าน จุดรอยต่อที่ก๊อปมาไม่ตรงกับท่อนล่างของมัน ต้นแขนเล็งผิดที่ แขนขาดตอนยกแขน
+       * (วัดใน headless: แขนถือแก้วไม่เล็งต้นแขน = ต่อเนื่องดีทุกท่าในเรื่อง เหมือนริกเดิม) */
+      for (const [bi, el, sh] of [[r.pointBicep, r.pointElbow, r.pointShoulder]]) {
+        const bu = bi?.userData.bicep
+        const J = el?.userData.junction
+        const ax = sh?.userData.armAxis
+        if (!bu || !J || !ax) continue
+        el.updateMatrix()
+        BICEP_J.copy(J).applyMatrix4(el.matrix)
+        BICEP_S.copy(ax).normalize().multiplyScalar(bu.start)
+        BICEP_D.subVectors(BICEP_J, BICEP_S)
+        const len = BICEP_D.length()
+        if (len < 1e-4) continue
+        BICEP_D.divideScalar(len)
+        /* ยื่นเลยรอยต่อเข้าไปในท่อนล่าง 0.15 — 0.05 เดิมสั้นไป งอ/บิดศอกแล้วหน้าตัดสองกล่องไม่ทับกัน เห็นช่องฟ้าเป็นเส้นที่ข้อพับ
+         * (วัดใน headless: 0.15 ปิดทุกท่าในเรื่อง · 0.25 ต้นแขนโผล่เป็นขั้นใกล้ข้อมือ) */
+        const span = len + 0.15
+        bi.quaternion.setFromUnitVectors(YOKE_UP, BICEP_D)
+        bi.position.copy(BICEP_S).addScaledVector(BICEP_D, span / 2)
+        bi.scale.set(1, span / bu.len, 1)
+      }
+      if (r.yokeFollow) {
+        for (const sh of [r.pointShoulder, r.mugShoulder]) {
+          const ud = sh?.userData
+          const yoke = ud?.yoke
+          const cuff = ud?.cuff
+          if (!yoke || !cuff?.mesh || cuff.start === undefined || !ud.armAxis || ud.baseX === undefined) continue
+          // ชายแขนเสื้อ (บนแกนแขน) / ข้อไหล่ตั้งต้นกดลง — ทั้งคู่ในสเปซไหล่
+          YOKE_B.copy(ud.armAxis).normalize().multiplyScalar(cuff.start + cuff.len)
+          YOKE_Q.copy(sh.quaternion).invert()
+          /**
+           * วางปลายในให้ขอบบนแขนเสื้อเสมอขอบบนตัวเสื้อ (shoulderTop) — ระยะขึ้นกับความเอียงของแขนเสื้อ
+           * แขนเสื้อแนวนอน: ขอบบนอยู่สูงกว่าแกนครึ่งความหนา ต้องกดเท่านั้น / ห้อยดิ่ง: ขอบบนคือหน้าปลาย
+           * ไม่ต้องกด (ค่าเดียวใช้ไม่ได้ — 0.25 แขน hero ที่ห้อยต่ำกว่าไหล่ / 0 ท่าแขนกางโผล่เป็นไหล่ยก)
+           * วัดความเอียงในสเปซ model (แม่ของไหล่ = ทิศ "ขึ้น" ของลำตัว) จากทิศรอบแรกที่ยังไม่กด
+           */
+          const half = (cuff.half ??= halfWidth(cuff.mesh))
+          YOKE_A.set(ud.baseX, ud.baseY, ud.baseZ).sub(sh.position).applyQuaternion(YOKE_Q).divide(sh.scale)
+          YOKE_D.subVectors(YOKE_B, YOKE_A).normalize().applyQuaternion(sh.quaternion)
+          const drop = ud.baseY - (r.shoulderTop ?? ud.baseY) + half * Math.sqrt(Math.max(0, 1 - YOKE_D.y * YOKE_D.y))
+          YOKE_A.set(ud.baseX, ud.baseY - drop, ud.baseZ).sub(sh.position).applyQuaternion(YOKE_Q).divide(sh.scale)
+          YOKE_D.subVectors(YOKE_B, YOKE_A)
+          const len = YOKE_D.length()
+          if (len < 1e-4) continue
+          YOKE_D.divideScalar(len)
+          cuff.mesh.quaternion.setFromUnitVectors(YOKE_UP, YOKE_D)
+          cuff.mesh.position.copy(YOKE_B).addScaledVector(YOKE_D, -cuff.len / 2)
+          // บ่า: จากข้อไหล่ถึงกลางท่อนแขนเสื้อค่อนใน (จมในแขนเสื้อ)
+          const yokeLen = Math.max(1e-3, len - cuff.len * 0.45)
+          yoke.quaternion.copy(cuff.mesh.quaternion)
+          yoke.position.copy(YOKE_A).addScaledVector(YOKE_D, yokeLen / 2)
+          yoke.scale.set(1, yokeLen, 1)
+        }
+      }
       if (r.pointElbow) r.pointElbow.scale.setScalar(foreScale)
       if (r.mugElbow) r.mugElbow.scale.setScalar(foreScale)
 

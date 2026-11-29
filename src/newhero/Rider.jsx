@@ -36,6 +36,8 @@ export function Rider({
   wind = null,
   /** แขนจากโมเดล lumberjack — ดู lumberArms.js */
   lumberArms = null,
+  /** ข้อต่อแขนไร้รอยต่อ — ดู seamArms ใน Mascot */
+  seamArms = false,
   mascotLift = 0,
   boardScale = 1,
   armScale = 1,
@@ -247,6 +249,7 @@ export function Rider({
               print={print}
               wind={wind}
               lumberArms={lumberArms}
+              seamArms={seamArms}
               isolated
               noIdle
               noMug

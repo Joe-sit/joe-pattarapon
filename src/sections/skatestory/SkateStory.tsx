@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { SKILLS } from '@/sections/whatido/WhatIDo'
@@ -8,6 +8,7 @@ import { DEFAULTS, getTuner, useTuner } from '@/newhero/tuner'
 import { Gloss } from '@/newhero/NewHeroScene'
 import { CameraFX } from '@/newhero/CameraFX'
 import { deckTop } from '@/newhero/Skateboard'
+import { baseKey, FRONT_LEG, getKeys, legFK, legIK, legWeight, type Key } from './skateKeys'
 
 /**
  * What I do แบบ "สเกตเข้าหากล้อง" — โครงตามหน้า about ของ stormlikes.com (ยังไม่ปั้นของใหม่ วางผังอย่างเดียว)
@@ -28,7 +29,7 @@ import { deckTop } from '@/newhero/Skateboard'
 /** ความสูงทั้ง section (หน่วยความสูงจอ) — ช่วงที่ตัวละครตรึงอยู่ = ความสูงนี้ลบหนึ่งจอ */
 const SECTION_VH = 3.6
 /** ม่านขาวรับช่วงจากม่านเมฆของ hero จางหมดเมื่อเลื่อนเข้ามาเท่านี้ (หน่วยจอ) */
-const VEIL_VH = 0.35
+const VEIL_VH = 0.18
 const SKY = 'linear-gradient(180deg, #1f6fe0 0%, #3f8cf0 55%, #6aaaf5 100%)'
 const INK = '#160f2a'
 
@@ -43,17 +44,55 @@ const isLorem = (s: string) => /lorem ipsum/i.test(s)
  * การ์ดสี่ใบ — ตำแหน่งตาม ref: บนขวา · ขวา · ซ้าย · ล่างขวา
  * top = ระยะจากขอบบนของ section (หน่วยจอ) · x = ขอบซ้ายของการ์ด (สัดส่วนความกว้างกล่องเนื้อหา)
  */
+/**
+ * จังหวะเรื่อง (beat) — ทีละอย่าง ไม่โผล่พร้อมกันในจังหวะเดียว · ผูกกับการเลื่อน ย้อนได้
+ *   หัวข้อ    จังหวะแรกอย่างเดียว (ตัวละครค้างท่าเปิด): แต่ละบรรทัดเลื่อนขึ้นจากใต้ขอบที่ซ่อนไว้ทีละบรรทัด
+ *   การ์ด    ทีละใบตามลำดับงาน Research → Design → Code → Ship แต่ละใบมีช่วงของตัวเอง [from, to]:
+ *            เข้า (จาง → ชัด, ยกขึ้น, ขยาย 0.88 → 1, เอียง → ตั้ง) · ค้างให้อ่าน (ลอยขึ้นช้า ๆ) ·
+ *            ออก (ลอยขึ้นต่อ + จาง) ตอนใบถัดไปเข้า — บนจอมีไม่เกินสองใบช่วงสลับ
+ *            วางสลับข้างให้ไม่บังตัวละครของท่าในช่วงนั้น (ดูท่าหลักใน skateKeys)
+ *   x ขอบซ้ายการ์ด / y ขอบบนตอนกลางช่วง (สัดส่วนจอ)
+ */
 const CARDS = [
-  { title: 'Research', body: desc('Research'), top: 0.95, x: 0.55 },
-  { title: 'Design', body: desc('Design'), top: 1.35, x: 0.75 },
-  { title: 'Code', body: desc('Coding'), top: 1.6, x: 0.08 },
-  { title: 'Ship', body: '', top: 2.15, x: 0.6 },
+  { title: 'Research', body: desc('Research'), x: 0.58, y: 0.42, from: 0.14, to: 0.34 },
+  { title: 'Design', body: desc('Design'), x: 0.7, y: 0.48, from: 0.32, to: 0.52 },
+  { title: 'Code', body: desc('Coding'), x: 0.05, y: 0.42, from: 0.5, to: 0.7 },
+  { title: 'Ship', body: '', x: 0.77, y: 0.45, from: 0.68, to: 0.9 },
 ].map((c) => ({ ...c, body: isLorem(c.body) ? '' : c.body }))
+/** การ์ด: ช่วงเข้า/ออก (สัดส่วนความคืบหน้า) · ลอยขึ้นตลอดช่วงของมัน (สัดส่วนจอ) · ระยะเข้า/ออกแนวตั้ง */
+const CARD_FADE = 0.05
+const CARD_DRIFT = 0.1
+const CARD_TRAVEL = 0.16
+/**
+ * จังหวะ 1 — หัวข้ออย่างเดียว (ยังไม่มีตัวละคร เส้นความเร็ว ควัน): หัวข้อใหญ่กลางจอ ตัวอักษรโผล่จากใต้ขอบบรรทัด
+ * ทีละตัว เอียงแล้วตั้งตรง · ตัวแรกเริ่มที่ HEAD_IN[0] (ม่านขาวกำลังจาง) ตัวสุดท้ายเข้าที่ HEAD_IN[1]
+ */
+const HEAD_IN: Span = [0.03, 0.095]
+/** ระยะของตัวอักษรหนึ่งตัว (สัดส่วนความคืบหน้า) — ที่เหลือของ HEAD_IN แบ่งเป็นระยะห่างระหว่างตัว */
+const LETTER_DUR = 0.032
+/** ตอนอยู่กลางจอหัวข้อใหญ่กว่าตอนเข้าที่เท่านี้ */
+const HEAD_BIG = 0.16
+const HEAD_CHARS = HEADLINE.map((l) => [...l])
+const HEAD_N = HEAD_CHARS.flat().filter((c) => c !== ' ').length
+/**
+ * จังหวะ 2 — หัวข้อเลื่อนขึ้นที่ของมัน + ตัวละครพุ่งเข้าจากซ้ายบนตามแนวเส้นความเร็ว (เส้นกับควันโผล่พร้อมตัว)
+ * ลงท่าเปิดก่อนการ์ดใบแรกเข้า (CARDS[0].from)
+ */
+const CHAR_IN: Span = [0.09, 0.14]
+/** ตัวละครเริ่มพุ่งห่างจากที่ของท่าเปิด (หน่วยโลก: ซ้าย, บน) + เอนหลังตอนพุ่ง (องศา) — แนวเดียวกับเส้นความเร็ว ~40° */
+const FLY = { x: 4.6, y: 3.6, spin: 18 }
+
+/** เครื่องมือ timeline จัดท่าเอง — dev เท่านั้น (production ไม่โหลดไฟล์นี้เลย) */
+const SkateTimeline = import.meta.env.DEV ? lazy(() => import('./SkateTimeline')) : null
 
 export function SkateStory({ id }: { id?: string }) {
   const sec = useRef<HTMLElement>(null)
   const lines = useRef<SVGSVGElement>(null)
   const veil = useRef<HTMLDivElement>(null)
+  /** หัวข้อ — จางเข้าทีละบรรทัดครั้งเดียวตอนม่านขาวใกล้หมด (เขียน DOM ตรง ไม่ผ่าน state) */
+  const head = useRef<HTMLHeadingElement>(null)
+  /** การ์ดในฉาก — ตำแหน่งเขียน DOM ตรงทุกเฟรมเลื่อน (ดู read) */
+  const cards = useRef<(HTMLElement | null)[]>([])
   /** ความคืบหน้าของช่วงตรึง 0..1 — ตัวละคร (ในแคนวาส) อ่านทุกเฟรม */
   const prog = useRef(0)
   /** section อยู่ในจอ — แคนวาสวาดเฉพาะตอนนี้ */
@@ -81,11 +120,47 @@ export function SkateStory({ id }: { id?: string }) {
       const svg = lines.current
       if (svg) {
         /* เส้นความเร็วข้างหลังตอนยังหันข้าง · เส้นพื้น perspective ใต้บอร์ดตอนหันหน้าพุ่งเข้าหา (แบบ ref) */
-        svg.style.setProperty('--speed', (1 - smooth((p - 0.35) / 0.3)).toFixed(3))
-        svg.style.setProperty('--ground', smooth((p - 0.55) / 0.3).toFixed(3))
+        /* เส้นความเร็ว/ควันโผล่พร้อมตัวละครในจังหวะ 2 (เส้นลากตามหลังตัว) แล้วจางตอนออกจากท่า OLLIE */
+        const enter = seg(p, CHAR_IN)
+        svg.style.setProperty('--enter', seg(p, [CHAR_IN[0] + 0.01, CHAR_IN[1]]).toFixed(3))
+        svg.style.setProperty('--speed', (enter * (1 - seg(p, T_SPEED))).toFixed(3))
+        svg.style.setProperty('--ground', seg(p, T_GROUND).toFixed(3))
       }
       const v = veil.current
       if (v) v.style.opacity = String(1 - smooth(-r.top / (vh * VEIL_VH)))
+      /* การ์ดเลื่อนขึ้นตามความคืบหน้า (หลังท่าเปิดเรื่อง) */
+      CARDS.forEach((c, i) => {
+        const el = cards.current[i]
+        if (!el) return
+        const enter = seg(p, [c.from, c.from + CARD_FADE])
+        const exit = seg(p, [c.to - CARD_FADE, c.to])
+        const a = enter * (1 - exit)
+        if (a <= 0.001) {
+          el.style.opacity = '0'
+          el.style.visibility = 'hidden'
+          return
+        }
+        el.style.visibility = 'visible'
+        const life = Math.min(1, Math.max(0, (p - c.from) / (c.to - c.from)))
+        const y = c.y + (0.5 - life) * CARD_DRIFT + (1 - enter) * CARD_TRAVEL - exit * CARD_TRAVEL
+        const side = c.x < 0.5 ? -1 : 1
+        el.style.opacity = a.toFixed(3)
+        el.style.transform = `translate3d(0, ${(y * vh).toFixed(1)}px, 0) scale(${(0.88 + 0.12 * enter).toFixed(3)}) rotate(${((1 - enter) * side * 6 - exit * side * 3).toFixed(2)}deg)`
+      })
+      /* หัวข้อ จังหวะ 1: ตัวอักษรทีละตัวขึ้นจากใต้ขอบบรรทัด (กล่องบรรทัดซ่อนส่วนเกิน) เอียงแล้วตั้งตรง */
+      const h = head.current
+      if (h) {
+        const step = (HEAD_IN[1] - HEAD_IN[0] - LETTER_DUR) / Math.max(1, HEAD_N - 1)
+        h.querySelectorAll<HTMLElement>('[data-ch]').forEach((ch, i) => {
+          const a = seg(p, [HEAD_IN[0] + step * i, HEAD_IN[0] + step * i + LETTER_DUR])
+          ch.style.transform = `translate3d(0, ${((1 - a) * 115).toFixed(1)}%, 0) rotate(${((1 - a) * 14).toFixed(2)}deg)`
+          ch.style.opacity = Math.min(1, a * 1.6).toFixed(3)
+        })
+        /* จังหวะ 2: จากกลางจอ (ใหญ่) เลื่อนขึ้นที่ของมัน — ระยะวัดจากกล่องเลย์เอาต์ (offset ไม่นับ transform) */
+        const m = seg(p, CHAR_IN)
+        const cy = h.offsetTop + ((h.offsetParent as HTMLElement | null)?.offsetTop ?? 0) + h.offsetHeight / 2
+        h.style.transform = `translate3d(0, ${((vh / 2 - cy) * (1 - m)).toFixed(1)}px, 0) scale(${(1 + HEAD_BIG * (1 - m)).toFixed(3)})`
+      }
     }
     const on = () => {
       if (!raf) raf = requestAnimationFrame(read)
@@ -105,6 +180,30 @@ export function SkateStory({ id }: { id?: string }) {
       {/* ── กลาง: ช่องตัวละครตรึงจอ ── */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
         <div ref={veil} className="pointer-events-none absolute inset-0 z-10 bg-white" aria-hidden />
+        {/* หัวข้อตรึงอยู่ข้างหลังตัวละคร (ref: ตัวละครทับตัวหนังสือ การ์ดเลื่อนผ่านหน้า) */}
+        <header className="pointer-events-none absolute inset-x-0 top-0 px-[clamp(20px,6vw,120px)] pt-[clamp(80px,14svh,160px)]">
+          <h2
+            ref={head}
+            aria-label={HEADLINE.join(' ')}
+            className="m-0 text-center leading-[0.86] font-bold tracking-[-0.03em] text-white uppercase will-change-transform"
+            style={{ fontFamily: 'var(--v3-display)', fontSize: 'clamp(56px, 10vw, 168px)', filter: 'drop-shadow(0 8px 28px rgba(10,30,120,0.3))' }}
+          >
+            {HEAD_CHARS.map((cs, li) => (
+              <span key={li} className="block overflow-hidden pb-[0.06em]" aria-hidden>
+                {cs.map((c, ci) =>
+                  c === ' ' ? (
+                    <span key={ci}> </span>
+                  ) : (
+                    <span key={ci} data-ch className="inline-block origin-bottom-left will-change-transform" style={{ transform: 'translate3d(0, 115%, 0)', opacity: 0 }}>
+                      {c}
+                    </span>
+                  ),
+                )}
+              </span>
+            ))}
+          </h2>
+          {INTRO && <p className="mx-auto mt-6 max-w-[400px] text-[17px] leading-snug text-white/90">{INTRO}</p>}
+        </header>
         <SpeedLines svgRef={lines} />
         {/* ตัวละครสเกต — HeroRider ตัวเดียวกับ hero (ลายเสื้อ ผม หน้า บอร์ด ค่าจูนชุดเดียวกัน) ไม่ได้ปั้นใหม่ */}
         <div className="absolute inset-0" aria-hidden>
@@ -121,7 +220,7 @@ export function SkateStory({ id }: { id?: string }) {
             dpr={[1, 1.5]}
             shadows="soft"
             flat
-            camera={{ fov: 30, position: [0, 0.9, CAM_Z], near: 0.1, far: 100 }}
+            camera={{ fov: 30, position: [0, 0.9, 7], near: 0.1, far: 100 }}
             onCreated={({ camera }) => camera.lookAt(0, 0, 0)}
             gl={{ antialias: false, stencil: true, alpha: true, toneMappingExposure: DEFAULTS.exposure }}
             style={{ pointerEvents: 'none' }}
@@ -131,39 +230,28 @@ export function SkateStory({ id }: { id?: string }) {
             </HeroLook>
           </Canvas>
         </div>
+        {/* การ์ดในฉาก: หน้าตัวละคร ใต้ม่านขาว (z-5 < ม่าน z-10) · ตำแหน่งแนวตั้งเขียนทุกเฟรมเลื่อน */}
+        {CARDS.map((c, i) => (
+          <article
+            key={c.title}
+            ref={(el) => {
+              cards.current[i] = el
+            }}
+            className="pointer-events-none absolute top-0 z-[5] flex min-h-[30svh] w-[clamp(240px,19vw,340px)] flex-col justify-between rounded-[26px] bg-[#f3efff] p-6 shadow-[0_12px_40px_rgba(10,30,120,0.18)] will-change-transform"
+            style={{ left: `${c.x * 100}%`, transform: `translateY(${c.y * 100}svh)`, opacity: 0, visibility: 'hidden', color: INK }}
+          >
+            <h3 className="m-0 text-[clamp(36px,3.6vw,56px)] leading-none font-bold tracking-[-0.02em]" style={{ fontFamily: 'var(--v3-display)' }}>
+              {c.title}
+            </h3>
+            {c.body && <p className="mt-8 mb-0 text-[16px] leading-snug text-[#5b5470]">{c.body}</p>}
+          </article>
+        ))}
       </div>
-
-      {/* ── หัว + การ์ด: อยู่ในโฟลว์ของ section เลื่อนผ่านช่องตัวละครที่ตรึงอยู่ ── */}
-      <div className="pointer-events-none absolute inset-0 z-20">
-        <div className="relative mx-auto h-full w-full max-w-[1440px] px-[clamp(20px,6vw,120px)]">
-          <header className="pt-[clamp(80px,14svh,160px)]">
-            <h2
-              className="m-0 text-center leading-[0.86] font-bold tracking-[-0.03em] text-white uppercase"
-              style={{ fontFamily: 'var(--v3-display)', fontSize: 'clamp(56px, 10vw, 168px)', filter: 'drop-shadow(0 8px 28px rgba(10,30,120,0.3))' }}
-            >
-              {HEADLINE.map((l) => (
-                <span key={l} className="block">
-                  {l}
-                </span>
-              ))}
-            </h2>
-            {INTRO && <p className="mt-6 ml-auto max-w-[400px] text-[17px] leading-snug text-white/90">{INTRO}</p>}
-          </header>
-
-          {CARDS.map((c) => (
-            <article
-              key={c.title}
-              className="absolute w-[min(320px,80vw)] rounded-[26px] bg-[#f3efff] p-6 shadow-[0_12px_40px_rgba(10,30,120,0.18)]"
-              style={{ top: `${c.top * 100}svh`, left: `${c.x * 100}%`, color: INK }}
-            >
-              <h3 className="m-0 text-[clamp(36px,3.6vw,56px)] leading-none font-bold tracking-[-0.02em]" style={{ fontFamily: 'var(--v3-display)' }}>
-                {c.title}
-              </h3>
-              {c.body && <p className="mt-8 mb-0 text-[16px] leading-snug text-[#5b5470]">{c.body}</p>}
-            </article>
-          ))}
-        </div>
-      </div>
+      {SkateTimeline && (
+        <Suspense fallback={null}>
+          <SkateTimeline sectionId={id ?? 'what-i-do'} />
+        </Suspense>
+      )}
     </section>
   )
 }
@@ -206,87 +294,165 @@ function HeroLook({ children }: { children: React.ReactNode }) {
 
 /* ---------- ตัวละคร ---------- */
 
-const CAM_Z = 7
-/** ความสูงของตัวละคร (รวมบอร์ด) ที่ grow = 1 — หน่วยโลก · จอเห็นสูง 2·7·tan15° ≈ 3.75 */
+/** ความสูงของตัวละคร (รวมบอร์ด) ที่ grow = 1 — หน่วยโลก */
 const RIDER_H = 2.5
-/**
- * ทิศตาม ref (stormlikes):
- *   ต้นเรื่อง  ลอยอยู่ฝั่งซ้ายของจอ หันขวาแบบ 3/4 (เห็นหน้า) พุ่งจากซ้าย — เส้นความเร็วอยู่ฝั่งซ้าย
- *   ท้ายเรื่อง ไถลพุ่งเข้าหากล้อง: หน้า/อกหันตรงกล้อง หัวบอร์ดชี้เข้าหาคนดู (เห็นล้อหน้าสองล้อสมมาตร)
- *             ขาวางหน้า-หลังตามแนวบอร์ด (เท้าหนึ่งที่หัวบอร์ด อีกเท้าท้ายบอร์ด) ย่อตัว แขนกางทรงตัว
- *             — ไม่ใช่ยืนขาคู่กันบนบอร์ด (เคยทำ = ท่าที่ไม่มีใครเล่นสเกต) และไม่ใช่หันข้างให้กล้อง (เห็นแต่ท้ายทอย)
- *
- * องศารอบแกนตั้งของทั้งตัว วัดจากท่าตั้งต้นของ HeroRider
- */
-const YAW_SIDE = 40
-/** ต้นเรื่องอยู่ฝั่งซ้ายของจอ แล้วเลื่อนเข้ากลาง — หน่วยโลก (จอกว้าง ≈ 6.7) */
-const START_X = -1.7
-/** ท้ายเรื่องหันตรงกล้อง — ต้องคลายท่าเอน/บิดของ hero ออกด้วย (ดู Rider) ไม่งั้นลำตัวยังเฉียง */
-const YAW_FRONT = 0
-/** บอร์ดหมุนแยกจากตัว: ต้นเรื่องมุมเดียวกับ hero (tuner boardRot) → ท้ายวางราบ หัวบอร์ดตามแนวกล้อง */
-const BOARD_FRONT: [number, number, number] = [0, 90 - YAW_FRONT, 0]
-/** ท่าลำตัวใน Rider (Rider.jsx: body rotation) — เอนตามบอร์ด + บิดเข้ากล้อง · คลายเป็นศูนย์ตอนหน้าตรง */
+const RAD = Math.PI / 180
+/** ท่าลำตัวใน Rider (Rider.jsx: body rotation) ของท่า hero — ผสมตามน้ำหนัก hero ของท่าหลัก */
 const BODY_LEAN: [number, number, number] = [0.06, -0.35, -0.12]
 /**
- * ท่าขาท้ายเรื่องคิดด้วย IK สองท่อน: บอกตำแหน่งข้อเท้าเทียบสะโพก แล้วแก้หามุมสะโพก/เข่า
- * (เคยบวกองศาเพิ่มเอา — เท้าหน้าลอยพ้นบอร์ด เพราะยกต้นขาแล้วเท้ายกตาม)
- *
- * ระยะท่อนขาตาม Mascot.jsx: สะโพก→เข่า = THIGH_LEN − THIGH_TOP · เข่า→ข้อเท้า = SHIN_LEN + 0.4 (LEG_LEN 1.92)
- * ตรวจกับท่า hero แล้ว: ข้อเท้า (1.264, −0.817) แก้กลับได้ hipX −117.5° knee 98° ตรงค่า tuner
+ * ข้อต่อแขน (armPoseFromTuner) เป็นชุดมุม Euler สามแกนต่อข้อ — ผสมระหว่างท่าหลักด้วย quaternion ทีละข้อ
+ * (ผสมตัวเลขมุมตรง ๆ แล้วแขนบิดควงระหว่างทาง: ศอกฝั่งแก้วของ hero บิดอยู่ 84° ไล่ลงศูนย์ = หมุนเกือบครึ่งรอบ)
+ * ทิศแขนชี้ (aimX/Y/Z) ผสมด้วย slerp ของทิศ · ช่องอื่น (ระยะเลื่อน, ขนาด) ผสมเป็นตัวเลข
  */
-const THIGH_A = 1.92 * 0.52 - 0.07
-const SHIN_B = 1.92 * 0.48 + 0.4
-/**
- * ข้อเท้าท้ายเรื่อง (หน่วย mascot · z = ไปหน้าเข้าหากล้อง, y = ขึ้น) — ref: เท้าหน้าวางหัวบอร์ด เข่ายกสูง
- * เท้าหลังวางท้ายบอร์ด ระดับเดียวกันสองเท้า บอร์ดจึงราบ · ขาไหนเป็นขาหน้า (ของตัวละคร)
- */
-const FOOT_FRONT = { z: 1.1, y: -1.0 }
-const FOOT_BACK = { z: -0.7, y: -1.0 }
-const FRONT_LEG: 'L' | 'R' = 'R'
-/** เท้าสองข้างชิดแนวกลางบอร์ด (LEG.spread ใน Mascot: เลื่อนจุดสะโพก ลบ = ชิดเข้า) */
-const SPREAD_END = -0.1
-/** พับลำตัวไปหน้าเข้าหากล้อง (องศา) — ย่อตัวพุ่งแบบ ref */
-const FOLD_FRONT = 45
-/** กล้องท้ายเรื่อง: เข้าใกล้ กว้างขึ้น ต่ำลง — perspective แรงแบบ ref (หัวบอร์ด/ล้อหน้าใหญ่ใกล้คนดู) */
-const CAM_FAR = { fov: 30, z: CAM_Z, y: 0.9, look: 0 }
-const CAM_NEAR = { fov: 50, z: 2.9, y: -0.5, look: 0 }
-/** ช่องมุมของท่าแขน (armPoseFromTuner) — ที่เหลือเป็นระยะเลื่อน/ขนาด ไม่คลาย (คลายแล้วแขนหลุดข้อต่อ) */
-const ARM_ANGLES = [
-  'aimRotX', 'aimRotY', 'aimRotZ', 'mugRotX', 'mugRotY', 'mugRotZ',
-  'elbowX', 'elbowY', 'elbowZ', 'wristX', 'wristY', 'wristZ',
-  'mugShX', 'mugShY', 'mugShZ', 'mugWristX', 'mugWristY', 'mugWristZ', 'mugElX', 'mugElY', 'mugElZ',
+const ARM_JOINTS = [
+  ['aimRotX', 'aimRotY', 'aimRotZ'],
+  ['elbowX', 'elbowY', 'elbowZ'],
+  ['wristX', 'wristY', 'wristZ'],
+  ['mugRotX', 'mugRotY', 'mugRotZ'],
+  ['mugShX', 'mugShY', 'mugShZ'],
+  ['mugElX', 'mugElY', 'mugElZ'],
+  ['mugWristX', 'mugWristY', 'mugWristZ'],
 ] as const
-/**
- * แขนท้ายเรื่อง — ค่าปลายทาง (มุมเป็นเรเดียน, aimX/Y/Z เป็นทิศ) ไล่จากท่า hero · ref: ไม่สมมาตร
- * แขนข้างหนึ่งยกขึ้นข้างหัว อีกข้างเหวี่ยงไปหลังต่ำ
- * ทดลองแล้ว: aimRotZ ลบ = แขนขวาของจอกดลง · mugShZ ลบ = แขนซ้ายของจอยกออก · ทิศ "หน้า" ของแขน aim คือ −z
- */
-const ARM_END: Record<string, number> = { aimX: 0.4, aimY: -1, aimZ: 0, aimRotX: 0.9, aimRotZ: 0, mugShZ: -2.3, mugElX: -1.1 }
+const ARM_AIM = ['aimX', 'aimY', 'aimZ'] as const
+const ARM_SLERPED = new Set<string>([...ARM_JOINTS.flat(), ...ARM_AIM])
 /** Rider จัดบอร์ดให้แนบเท้าเองช่วงแรก (วัดจากท่าบอร์ด) — รอให้จัดเสร็จก่อนค่อยแตะบอร์ด */
 const SETTLE_FRAMES = 60
-/** ต้นเรื่องลอยกลางอากาศ เอียงตัว (ref: กระโดดข้างลอยพร้อมบอร์ดเอียง) แล้วค่อยลงพื้น */
-const AIR_LIFT = 0.35
-const AIR_ROLL = 16
-const AIR_PITCH = -10
-/** ความสูงของตัวท้ายเรื่อง (หน่วยโลก หลังจัดกลาง) */
-const END_Y = -0.05
-/** ขนาดตัวท้ายเรื่อง (ต้นเรื่อง 0.78) */
-const GROW_END = 1.1
-const RAD = Math.PI / 180
-/** หัวเงยชดเชยการพับลำตัวท้ายเรื่อง (สัดส่วนของ FOLD_FRONT) */
-const HEAD_UP = 0.7
-/** ทิศหัวต้นเรื่องเทียบลำตัว (เรเดียน) — ลำตัวหันขวา 3/4 อยู่แล้ว หัวตามลำตัว = มองไปทางที่พุ่ง */
-const GAZE_START = { yaw: 0.2, roll: 0, pitch: -0.1 }
+
+type Span = readonly [number, number]
+/**
+ * ลงบอร์ด — เท้าแตะแผ่นตอนบอร์ดเชิดลงมาแนบเท้า: ขาซับแรงกระแทก + มือคว้าขอบบอร์ด
+ *   จุดแตะ    กลางช่วงจากจบท่า OLLIE ถึงท่า GRAB (บอร์ดผ่อนเร็วกว่าตัว พลิกกลับเสร็จราวนี้) — อ่านจากท่าหลักทุกเฟรม
+ *   dur       ช่วงซับแรงทั้งหมด: ยุบเร็ว (15% แรก) → คืนช้า เด้งเลยนิดหนึ่ง
+ *   legUp     ข้อเท้าเข้าหาสะโพกตอนยุบสุด (หน่วย mascot) · fold/nod ก้มตัว/ก้มหัว (องศา) · drop ทั้งตัวจมลง (หน่วยโลก)
+ *   grabIn    ช่วงเอื้อมมือหลังเท้าแตะ · มือปล่อยหลังค้างท่า GRAB ก่อนถึงท่า APPROACH
+ *   grabFold  ก้มตัวเพิ่มตอนจับ · maxLift ยกเข่าช่วยเอื้อมได้สูงสุด (หน่วย mascot) · reach สัดส่วนระยะแขนที่ใช้
+ *             (< 1 = กำปั้นเลยขอบบอร์ดเข้าไปนิด เห็นเป็นกำ ไม่ใช่แตะ)
+ */
+const LAND = { dur: 0.06, legUp: 0.3, fold: 3, nod: 3, drop: 0.05, grabIn: 0.03, grabFold: 10, maxLift: 1.25, reach: 0.95 }
+/** ศอกเหยียด (POSE0 ของ Mascot) — ตอนจับบอร์ดศอกเหยียดตรง ฝ่ามือจึงอยู่บนแนวที่เล็ง */
+const ELBOW_STRAIGHT = 0.35
+const LAND_OUT = { c: 0, g: 0 }
+
+/** ซับแรง c (0..1, ติดลบนิด = เด้งเลย) และน้ำหนักมือจับ g (0..1) ที่ความคืบหน้า p */
+function landing(ks: Key[], p: number) {
+  const find = (...ns: string[]) => ks.find((k) => ns.includes(k.name))
+  const o = find('ollie') ?? baseKey('ollie')
+  /* ref: บอร์ดกลับใต้เท้าใน 2 เฟรมที่ท่า LAND แล้วมือจับหัวบอร์ดค้างไว้จนถึงท่า RELEASE (ชุดท่าเก่า: grab / approach) */
+  const gk = find('land', 'grab') ?? baseKey('land')
+  const ap = find('release', 'approach') ?? baseKey('release')
+  const at = gk.at - (gk.at - (o.at + o.hold)) * 0.15
+  const s = (p - at) / LAND.dur
+  let c = 0
+  if (s > 0 && s < 1) {
+    const r = (s - 0.15) / 0.85
+    c = s < 0.15 ? smooth(s / 0.15) : Math.exp(-4 * r) * Math.cos(Math.PI * 1.6 * r) * (1 - smooth((s - 0.85) / 0.15))
+  }
+  LAND_OUT.c = c
+  LAND_OUT.g = seg(p, [at, at + LAND.grabIn]) * (1 - seg(p, [ap.at - 0.05, ap.at]))
+  return LAND_OUT
+}
+
+/** หน้าการ์ตูน: เลื่อน (สัดส่วนความกว้างหน้า) / ย่อ เทียบค่า hero */
+const FACE_SHIFT = { x: -0.08, scale: 0.9 }
+
+/** ref: ควันหายตอนลงบอร์ด เส้นความเร็วหมดตอนเริ่มหัน (ท่า TURN) · เส้นพื้นโผล่ตอนหันตรงบอร์ดขวางจอ (ท่า ACROSS) */
+const T_SPEED: Span = [baseKey('ollie').at + baseKey('ollie').hold, baseKey('turn').at]
+const T_GROUND: Span = [baseKey('across').at - 0.06, baseKey('across').at]
 
 const FIT_BOX = new THREE.Box3()
 const FIT_SIZE = new THREE.Vector3()
 const FIT_C = new THREE.Vector3()
-const FIT_A = new THREE.Vector3()
+/** ผสมท่าด้วย quaternion (ใช้ซ้ำทุกเฟรม ไม่จองใหม่) */
+const Q_A = new THREE.Quaternion()
+const Q_B = new THREE.Quaternion()
+const E_A = new THREE.Euler()
+const V_A = new THREE.Vector3()
+const V_B = new THREE.Vector3()
+const Z_AXIS = new THREE.Vector3(0, 0, 1)
+/** มือจับบอร์ด (ใช้ซ้ำทุกเฟรม) */
+const G_S = new THREE.Vector3()
+const G_H = new THREE.Vector3()
+const G_K = new THREE.Vector3()
+const G_UP = new THREE.Vector3()
+const G_T = new THREE.Vector3()
+const G_T2 = new THREE.Vector3()
+const G_D = new THREE.Vector3()
+const G_Q = new THREE.Quaternion()
+const G_BOX = new THREE.Box3()
+const V_UP = new THREE.Vector3()
+const V_ZERO = new THREE.Vector3()
+const M_INV = new THREE.Matrix4()
+const M_REL = new THREE.Matrix4()
+const B_ONE = new THREE.Box3()
+const B_ROT = new THREE.Box3()
+const FOOT_BOX = new THREE.Box3()
+
+/** กล่องรวมของชิ้น mesh ในสเปซที่กำหนด (ส่งเมทริกซ์ผกผันของสเปซนั้น) — ชิ้นของตัวละครเป็นกล่องธรรมดา ไม่ใช่ skinned */
+function boxIn(out: THREE.Box3, meshes: THREE.Mesh[], spaceInv: THREE.Matrix4) {
+  out.makeEmpty()
+  for (const m of meshes) {
+    const g = m.geometry
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!g.boundingBox) continue
+    out.union(B_ONE.copy(g.boundingBox).applyMatrix4(M_REL.multiplyMatrices(spaceInv, m.matrixWorld)))
+  }
+  return out
+}
+
+/** ช่วงท่าที่ p อยู่ → [ท่าก่อน, ท่าถัดไป, u 0..1 เส้นตรง] — แต่ละส่วนของร่างกายเอา u ไปผ่อนเอง (ดู ease) */
+function between(ks: Key[], p: number): [Key, Key, number] {
+  for (let i = 0; i < ks.length - 1; i++) {
+    const a = ks[i]
+    const b = ks[i + 1]
+    if (p <= b.at || i === ks.length - 2) {
+      const start = a.at + a.hold
+      return [a, b, Math.min(1, Math.max(0, (p - start) / Math.max(1e-4, b.at - start)))]
+    }
+  }
+  return [ks[0], ks[0], 0]
+}
+
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+/**
+ * จังหวะแยกส่วน (overlapping action) — ทั้งตัวไม่ขยับพร้อมกันเป๊ะ ไม่งั้นดูเป็นหุ่นแข็ง
+ *   body   ตัว ขา ลำตัว ตำแหน่ง กล้อง — ค่อย ๆ ออก ค่อย ๆ เข้า
+ *   head   หัว/ตา นำ: เสร็จก่อนตัว (ref: หัวหันมาก่อน)
+ *   board  บอร์ดตบเร็วตอนต้นแล้วผ่อน (ref: บอร์ดตบลงในเฟรมเดียว)
+ *   arm    แขนตามหลังตัวนิดหนึ่ง (เหวี่ยงตาม)
+ */
+const ease = {
+  body: (u: number) => smooth(u),
+  head: (u: number) => smooth(u / 0.65),
+  board: (u: number) => 1 - (1 - Math.min(1, u / 0.8)) ** 3,
+  arm: (u: number) => smooth((u - 0.15) / 0.85),
+}
+const EASE_OUT = { body: 0, head: 0, board: 0, arm: 0 }
+/**
+ * การผ่อนของช่วงระหว่างสองท่า — ref ไหลต่อเนื่องหลายท่าโดยไม่หยุดที่ท่ากลางทาง:
+ *   ช่วงเดี่ยว (ออกจากท่าค้าง และเข้าท่าค้าง/ท่าสุดท้าย)  ผ่อนแยกส่วนตาม ease (หัวนำ แขนตาม บอร์ดตบ)
+ *   ช่วงแรกของสาย (ออกจากท่าค้าง → ท่าถัดไปที่ไม่ค้าง)   ออกตัวจากนิ่ง ไปจบด้วยความเร็วคงที่  2u² − u³
+ *   ช่วงกลางสาย                                         ความเร็วคงที่ (u) ไม่หยุดที่ท่า
+ *   ช่วงท้ายสาย (→ ท่าค้าง/ท่าสุดท้าย)                   รับความเร็วคงที่ แล้วผ่อนเข้านิ่ง  u + u² − u³
+ * ในสาย ทุกส่วนใช้ค่าเดียวกัน — หัวนำ/แขนตามแบบช่วงเดี่ยวทำให้ส่วนนั้นถึงก่อนแล้วรอ = หยุดที่ทุกท่า
+ */
+function easeSeg(ks: Key[], a: Key, b: Key, u: number) {
+  const fromRest = a.hold > 0 || a === ks[0]
+  const toRest = b.hold > 0 || b === ks[ks.length - 1]
+  if (fromRest && toRest) {
+    EASE_OUT.body = ease.body(u)
+    EASE_OUT.head = ease.head(u)
+    EASE_OUT.board = ease.board(u)
+    EASE_OUT.arm = ease.arm(u)
+    return EASE_OUT
+  }
+  const v = fromRest ? 2 * u * u - u * u * u : toRest ? u + u * u - u * u * u : u
+  EASE_OUT.body = EASE_OUT.head = EASE_OUT.board = EASE_OUT.arm = v
+  return EASE_OUT
+}
 
 /**
  * ตัวละครอ่านความคืบหน้า (prog) ทุกเฟรม — ไม่ผ่าน React
- *   turn 1 → 0 ช่วงแรกสามในสี่: ท่าสเกตของ hero (ลอยเฉียง 3/4) → ไถลหน้าตรงเข้าหากล้อง
- *   grow 0.78 → 1.16 ทั้งช่วง: ใหญ่ขึ้น (พุ่งเข้าหาคนดู)
  * ขนาดจัดครั้งเดียวตอนโมเดลโหลดเสร็จ (Box3 ของตัวทั้งตัว ไม่หมุน) แล้วตั้งให้กลางตัวอยู่ที่จุดกำเนิด
  */
 function Rider({ prog }: { prog: React.RefObject<number> }) {
@@ -297,15 +463,19 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
   /** กลุ่มบอร์ด / ลำตัวใน Rider (ลูกที่หนึ่ง/สองของกลุ่ม sway ใต้กิ่ง userData.rider) — หาครั้งเดียว */
   const board = useRef<THREE.Object3D | null>(null)
   const body = useRef<THREE.Object3D | null>(null)
-  /** ตำแหน่งบอร์ดที่ Rider จัดให้แนบเท้าในท่า hero (จำไว้หลังจัดเสร็จ) */
-  const boardHome = useRef<THREE.Vector3 | null>(null)
-  /** ข้อเท้าสองข้าง (Mascot ตั้งชื่อ ankleL/ankleR) — หาครั้งเดียว */
-  const ankles = useRef<[THREE.Object3D, THREE.Object3D] | null>(null)
+  /** ชิ้นรองเท้า (ลูกของ ankleL/ankleR ที่ Mascot ตั้งชื่อไว้) — หาครั้งเดียว */
+  const feet = useRef<THREE.Mesh[] | null>(null)
+  /** กล่องของบอร์ดในสเปซตัวบอร์ดเอง (ไม่หมุน) — วัดครั้งเดียว */
+  const boardBox = useRef<THREE.Box3 | null>(null)
+  /** แขนที่คว้าบอร์ด: ไหล่ (Mascot ตั้งชื่อ PointShoulder) + กลุ่มมือ (ลูกที่ไม่ใช่ mesh ของ PointElbow) — หาครั้งเดียว */
+  const shoulder = useRef<THREE.Object3D | null>(null)
+  const hand = useRef<THREE.Object3D | null>(null)
+  /** ยกเข่าช่วยเอื้อมของเฟรมก่อน (หน่วย mascot) — หักออกจากตำแหน่งบอร์ดที่วัดได้ ไม่ให้ค่าไล่ตามตัวเองจนแกว่ง */
+  const liftPrev = useRef(0)
+  /** ซับแรงของเฟรมนี้ — ลูปหลักใช้จมทั้งตัว */
+  const landC = useRef(0)
 
-  /**
-   * ท่าชุดเดียวกับ hero (ค่าจาก tuner — ตัวเดียวกับที่ HeroRider อ่านเองเมื่อไม่ได้รับท่า) แล้วไล่ไปท่าไถลหน้าตรง:
-   * ลำตัวตั้งตรง หัวมองตรง (ไม่ตามเมาส์) แขนกางทรงตัว ขาวางหน้า-หลัง · เขียนวัตถุใบเดิมทุกเฟรม ลำดับ −900 = ก่อนริกอ่าน
-   */
+  /** วัตถุท่าที่ริกอ่าน — เขียนใบเดิมทุกเฟรม ลำดับ −900 = ก่อนริกอ่าน */
   const leg = useRef({
     spread: 0,
     stagger: 0,
@@ -316,84 +486,189 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
   const follow = useRef<Record<string, number>>({}).current
   const arm = useRef<Record<string, number>>({}).current
   const face = useRef<Record<string, number>>({}).current
-  useFrame(() => {
+  /** ท่าแขนของท่าหลักสองท่าที่กำลังผสม (ใช้ซ้ำทุกเฟรม) */
+  const armA = useRef<Record<string, number>>({}).current
+  const armB = useRef<Record<string, number>>({}).current
+
+  useFrame(({ camera }) => {
     const tt = getTuner()
-    /* k = ท่า hero ที่เหลืออยู่ (1 ต้นเรื่อง → 0 ท้ายเรื่อง) */
-    const k = 1 - smooth((prog.current ?? 0) / 0.75)
-    torso.leanX = tt.leanX * RAD * k
-    torso.leanZ = tt.leanZ * RAD * k
-    torso.foldY = tt.foldY * RAD * k
-    torso.foldZ = tt.foldZ * RAD * k
-    const P = devPose()
-    const f = 1 - k
-    /* หัวเงยชดเชยลำตัวที่พับไปหน้า — ไม่งั้นพับ 45° แล้วหน้าก้มมองพื้น (ref: ตัวพุ่งแต่ตามองไปข้างหน้า) */
-    torso.headX = (tt.headX * k + (P.headUp ?? -(P.fold ?? FOLD_FRONT) * HEAD_UP) * f) * RAD
-    /* ref: ย่อพุ่งเข้าหากล้อง — พับลำตัวไปหน้าที่สะโพก (foldX: ขาไม่หมุนตาม) */
-    torso.foldX = (tt.foldX * k + (P.fold ?? FOLD_FRONT) * f) * RAD
-    leg.spread = tt.legSpread + ((P.spread ?? SPREAD_END) - tt.legSpread) * f
-    leg.stagger = tt.legStagger * k
+    const [a, b, u] = between(getKeys(), prog.current ?? 0)
+    const es = easeSeg(getKeys(), a, b, u)
+    const t = es.body
+    const th = es.head
+    const ta = es.arm
+    const hero = mix(a.hero, b.hero, t)
+
+    /* ลำตัว: ท่า hero × น้ำหนัก hero + พับ/เอียงของท่าหลัก · หัวเงย/ก้มผ่าน headX (ไม่ถูกหนีบเหมือน follow) */
+    torso.leanX = tt.leanX * RAD * hero
+    torso.leanZ = (tt.leanZ * hero + mix(a.lean, b.lean, t)) * RAD
+    torso.foldY = tt.foldY * RAD * hero
+    torso.foldZ = tt.foldZ * RAD * hero
+    torso.foldX = (tt.foldX * hero + mix(a.fold, b.fold, t)) * RAD
+    torso.headX = (tt.headX * hero + mix(a.headPitch, b.headPitch, th)) * RAD
+
+    /* ลงบอร์ด: ยุบตัว ก้มหัวตามแรง · ก้มเพิ่มตอนมือจับ */
+    const ld = landing(getKeys(), prog.current ?? 0)
+    landC.current = ld.c
+    torso.foldX += (ld.c * LAND.fold + ld.g * LAND.grabFold) * RAD
+    torso.headX += ld.c * LAND.nod * RAD
+
     /**
-     * ไล่มุมสะโพก/เข่าจากท่า hero → คำตอบ IK ของข้อเท้าท้ายเรื่อง แล้วให้ข้อเท้ารับส่วนที่เหลือ
+     * มือคว้าขอบบอร์ด (ขอบข้างที่ใกล้ไหล่ กลางแผ่น) — ระยะเกินแขน = ยกเข่าดึงบอร์ดขึ้นมาหามือ
+     * คิดจากตำแหน่งจริงของเฟรมก่อน (ไหล่, มือ, บอร์ด) จึงถูกทุกท่า/ทุกมุมกล้อง ไม่ต้องจูนแยก
+     * ตำแหน่งบอร์ดที่วัดได้รวมค่ายกของเฟรมก่อนไว้แล้ว — หักออกก่อนแก้สมการ ค่าจึงนิ่ง ไม่ไล่ตามตัวเอง
+     */
+    let lift = 0
+    let grabbing = false
+    const root = g.current
+    if (ld.g > 0.001 && root && board.current && boardBox.current && body.current) {
+      if (!shoulder.current) {
+        shoulder.current = root.getObjectByName('PointShoulder') ?? null
+        hand.current = root.getObjectByName('PointElbow')?.children.find((c) => !(c as THREE.Mesh).isMesh) ?? null
+      }
+      const sh = shoulder.current
+      const hd = hand.current
+      if (sh?.parent && hd) {
+        sh.getWorldPosition(G_S)
+        G_BOX.setFromObject(hd).getCenter(G_H)
+        const reach = G_S.distanceTo(G_H) * LAND.reach
+        const k = sh.parent.getWorldScale(G_K).y
+        G_UP.set(0, 1, 0).applyQuaternion(body.current.getWorldQuaternion(G_Q))
+        const bb = boardBox.current
+        /* ref: มือจับหัวบอร์ด — ครึ่งแผ่นฝั่งที่ใกล้กล้อง (ฝั่งที่ชี้มาหาคนดู) ขอบข้างที่ใกล้ไหล่ · แขน mascot สั้นกว่าตัวการ์ตูนใน ref
+         * ปลายสุดแผ่นต้องยกเข่าเกินที่ขาพับได้ — จับกลางครึ่งหน้าแทน */
+        const mx = (bb.min.x + bb.max.x) / 2
+        const hx = (bb.max.x - bb.min.x) * 0.2
+        board.current.localToWorld(G_T.set(mx - hx, tt.bdRideY, 0))
+        board.current.localToWorld(G_T2.set(mx + hx, tt.bdRideY, 0))
+        const ex = G_T2.distanceToSquared(camera.position) < G_T.distanceToSquared(camera.position) ? mx + hx : mx - hx
+        board.current.localToWorld(G_T.set(ex, tt.bdRideY, bb.max.z))
+        board.current.localToWorld(G_T2.set(ex, tt.bdRideY, bb.min.z))
+        if (G_T2.distanceToSquared(G_S) < G_T.distanceToSquared(G_S)) G_T.copy(G_T2)
+        G_T.addScaledVector(G_UP, -liftPrev.current * k)
+        G_D.subVectors(G_S, G_T)
+        const du = G_D.dot(G_UP)
+        const disc = du * du - G_D.lengthSq() + reach * reach
+        const lam = disc >= 0 ? du - Math.sqrt(disc) : du
+        lift = Math.min(LAND.maxLift, Math.max(0, lam / k)) * ld.g
+        G_T.addScaledVector(G_UP, lift * k)
+        grabbing = true
+      }
+    }
+    liftPrev.current = lift
+
+    /**
+     * ขา: ข้อเท้าเป้าหมาย = ผสมเป้าของสองท่า (เท้าเดินเป็นเส้นตรง ไม่กวาดเป็นวง) แล้ว IK
+     * ข้อเท้าท่า hero คิดย้อนจากมุม tuner (forward kinematics) แล้วผสมตามน้ำหนัก hero
      * ผลรวม hipX + knee + ankle คงที่ตลอด (tuner: ผลรวมคงที่ = ฝ่าเท้าขนานแผ่น)
      */
-    const front = P.front ?? FRONT_LEG
-    const legSide = (side: 'L' | 'R') => {
+    /* ขาใช้น้ำหนัก hero ของตัวเอง (legHero) — ท่าที่เป็น hero ทั้งตัวก็จัดขาเองได้ */
+    const la = legWeight(a)
+    const lb = legWeight(b)
+    const legHero = mix(la, lb, t)
+    leg.spread = tt.legSpread * legHero + mix(a.spread, b.spread, t) * (1 - legHero)
+    leg.stagger = tt.legStagger * legHero
+    for (const side of ['L', 'R'] as const) {
       const hipX = side === 'L' ? tt.hipLX : tt.hipRX
       const knee = side === 'L' ? tt.kneeL : tt.kneeR
       const ankle = side === 'L' ? tt.ankleL : tt.ankleR
-      const foot = side === front ? { ...FOOT_FRONT, ...P.ff } : { ...FOOT_BACK, ...P.fb }
-      const [hEnd, kEnd] = legIK(foot.z, foot.y)
+      const [hz, hy] = legFK(hipX * RAD, knee * RAD)
+      const isFront = side === FRONT_LEG
+      const fa = isFront ? a.front : a.back
+      const fb = isFront ? b.front : b.back
+      const ka = mix(fa.z, hz, la)
+      const kb = mix(fb.z, hz, lb)
+      const ya = mix(fa.y, hy, la)
+      const yb = mix(fb.y, hy, lb)
+      /* ซับแรง + ยกเข่าช่วยมือเอื้อม — ข้อเท้าไม่ขึ้นเกินระดับใต้สะโพก (-0.45) ขาจะพับทะลุตัว · ค่าติดลบ (เด้งเลย) ผ่านได้ */
+      const y0 = mix(ya, yb, t)
+      const add = ld.c * LAND.legUp + lift
+      const [h, k] = legIK(mix(ka, kb, t), add < 0 ? y0 + add : y0 + Math.max(0, Math.min(add, -0.3 - y0)))
       const o = leg[side]
-      o.hipX = hipX * RAD * k + hEnd * f
-      o.knee = knee * RAD * k + kEnd * f
-      o.ankle = (hipX + knee + ankle) * RAD - o.hipX - o.knee
-      o.hipY = (side === 'L' ? tt.hipLY : tt.hipRY) * RAD * k
-      o.hipZ = (side === 'L' ? tt.hipLZ : tt.hipRZ) * RAD * k
+      o.hipX = h
+      o.knee = k
+      o.ankle = (hipX + knee + ankle) * RAD - h - k
+      /* บิด/กางสะโพกของท่า hero ตามน้ำหนัก hero ของทั้งตัว — เริ่มจัดขาเองในท่า hero แล้วท่าไม่กระตุก */
+      o.hipY = (side === 'L' ? tt.hipLY : tt.hipRY) * RAD * hero
+      o.hipZ = (side === 'L' ? tt.hipLZ : tt.hipRZ) * RAD * hero
     }
-    legSide('L')
-    legSide('R')
-    /**
-     * หัว: ไม่ตามเมาส์ในฉากนี้ — เมาส์อยู่ตรงไหนของจอก็ได้ตอนเลื่อน หัวเลยสะบัดไปมาไม่มีเหตุผลในเรื่อง
-     * ต้นเรื่องมองไปทางที่พุ่งไป (GAZE_START เทียบลำตัว) → ท้ายเรื่องมองตรงกล้อง
-     */
-    const gaze = { ...GAZE_START, ...P.gaze }
+
+    /* หัว: ไม่ตามเมาส์ในฉากนี้ (เมาส์อยู่ตรงไหนก็ได้ตอนเลื่อน หัวสะบัดไม่มีเหตุผล) — ทิศหัวมาจากท่าหลัก */
     follow.headYaw = 0
     follow.headPitch = 0
     follow.headRoll = 0
     follow.headEase = tt.hfEase
-    follow.headBaseYaw = gaze.yaw * k
-    follow.headBaseRoll = gaze.roll * k
-    follow.headBasePitch = gaze.pitch * k
+    follow.headBaseYaw = mix(a.headYaw, b.headYaw, th)
+    follow.headBaseRoll = 0
+    follow.headBasePitch = 0
     follow.headFollow = tt.hfFollow
     follow.headCurve = tt.hfCurve
     follow.headDead = tt.hfDead
     follow.headBounce = tt.hfBounce
     follow.headIdleBack = tt.hfIdleBack
-    /* แขน: ท่าสเกตของ hero → ท่าปลายทาง ARM_END (ช่องมุมที่ไม่ได้ระบุคลายเป็นท่าตั้งต้นของริก) */
-    Object.assign(arm, armPoseFromTuner(tt))
-    for (const key of ARM_ANGLES) arm[key] *= k
-    const end = { ...ARM_END, ...P.arm }
-    for (const key in end) arm[key] = (ARM_ANGLES as readonly string[]).includes(key) ? arm[key] + end[key] * f : arm[key] * k + end[key] * f
-    /* ตาดำ: เหลือบข้างแบบ hero ตอนต้น (มองทางที่พุ่ง) → กลางตาตอนจบ = มองคนดูตรง ๆ */
+
+    /**
+     * แขน: ท่าของแต่ละท่าหลัก = ท่าแขน hero ทับด้วยค่าของท่านั้น (ไม่ไล่มุมของ hero ลงศูนย์ — ต้นเหตุแขนบิดควง)
+     * ผสมสองท่า: ข้อต่อ = slerp ของ quaternion, ทิศแขนชี้ = slerp ของทิศ, ที่เหลือเป็นตัวเลข
+     */
+    const heroArm = armPoseFromTuner(tt)
+    Object.assign(armA, heroArm, a.arm)
+    Object.assign(armB, heroArm, b.arm)
+    for (const n in armA) if (!ARM_SLERPED.has(n)) arm[n] = mix(armA[n], armB[n] ?? armA[n], ta)
+    for (const [x, y, z] of ARM_JOINTS) {
+      Q_A.setFromEuler(E_A.set(armA[x] ?? 0, armA[y] ?? 0, armA[z] ?? 0))
+      Q_B.setFromEuler(E_A.set(armB[x] ?? 0, armB[y] ?? 0, armB[z] ?? 0))
+      E_A.setFromQuaternion(Q_A.slerp(Q_B, ta))
+      arm[x] = E_A.x
+      arm[y] = E_A.y
+      arm[z] = E_A.z
+    }
+    V_A.set(armA.aimX, armA.aimY, armA.aimZ).normalize()
+    V_B.set(armB.aimX, armB.aimY, armB.aimZ).normalize()
+    Q_A.setFromUnitVectors(V_A, V_B)
+    Q_B.identity().slerp(Q_A, ta)
+    V_A.applyQuaternion(Q_B)
+    arm.aimX = V_A.x
+    arm.aimY = V_A.y
+    arm.aimZ = V_A.z
+
+    /* มือจับบอร์ด: แขนเล็งหาขอบบอร์ด (สเปซแม่ของไหล่ — ทิศที่ริกใช้) · ปลดการหมุนทั้งแขน · ศอกเหยียด */
+    const sh = shoulder.current
+    if (grabbing && sh?.parent) {
+      sh.parent.getWorldQuaternion(G_Q).invert()
+      G_D.subVectors(G_T, G_S).applyQuaternion(G_Q).normalize()
+      G_D.x *= (sh.userData.outward as number | undefined) ?? 1
+      Q_A.setFromUnitVectors(V_A, G_D)
+      Q_B.identity().slerp(Q_A, ld.g)
+      V_A.applyQuaternion(Q_B)
+      arm.aimX = V_A.x
+      arm.aimY = V_A.y
+      arm.aimZ = V_A.z
+      arm.aimRotX *= 1 - ld.g
+      arm.aimRotY *= 1 - ld.g
+      arm.aimRotZ *= 1 - ld.g
+      Q_A.setFromEuler(E_A.set(arm.elbowX, arm.elbowY, arm.elbowZ))
+      Q_B.setFromEuler(E_A.set(0, 0, ELBOW_STRAIGHT))
+      E_A.setFromQuaternion(Q_A.slerp(Q_B, ld.g))
+      arm.elbowX = E_A.x
+      arm.elbowY = E_A.y
+      arm.elbowZ = E_A.z
+    }
+
+    /* ตาดำ: เหลือบแบบ hero (มองทางที่พุ่ง) → กลางตา (มองคนดู) ตามท่าหลัก */
     Object.assign(face, facePoseFromTuner(tt))
-    face.pupilX = tt.fcPupilX * k
-    face.pupilY = tt.fcPupilY * k
+    const eyes = mix(a.eyes, b.eyes, th)
+    face.pupilX = tt.fcPupilX * eyes
+    face.pupilY = tt.fcPupilY * eyes
+    /* หน้าทั้งชุดอยู่กลางผิวหน้าที่เห็นจริง (ระหว่างผมข้างสองฝั่ง) — ค่า hero เยื้องขวาและใหญ่ มุม 3/4 ของฉากนี้ตาขวาไปอยู่ใต้ผมข้าง */
+    face.x = tt.fcX + FACE_SHIFT.x
+    face.scale = tt.fcScale * FACE_SHIFT.scale
   }, -900)
 
   useFrame(({ camera }) => {
     const o = g.current
     const f = fit.current
     if (!o || !f) return
-    /* กล้อง: ไกล/แคบตอนต้น → ใกล้/กว้าง/ต่ำตอนท้าย (ตัวละครพุ่งเข้าหาคนดู) */
-    {
-      const q = smooth((prog.current ?? 0) / 0.75)
-      const cam = camera as THREE.PerspectiveCamera
-      const near = { ...CAM_NEAR, ...devPose().cam }
-      cam.fov = CAM_FAR.fov + (near.fov - CAM_FAR.fov) * q
-      cam.position.set(0, CAM_FAR.y + (near.y - CAM_FAR.y) * q, CAM_FAR.z + (near.z - CAM_FAR.z) * q)
-      cam.lookAt(0, CAM_FAR.look + (near.look - CAM_FAR.look) * q, 0)
-      cam.updateProjectionMatrix()
-    }
     if (!done.current) {
       o.rotation.set(0, 0, 0)
       o.scale.setScalar(1)
@@ -410,8 +685,11 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
       done.current = true
     }
     const tt = getTuner()
-    const p = prog.current ?? 0
-    const turn = 1 - smooth(p / 0.75)
+    const [a, b, u] = between(getKeys(), prog.current ?? 0)
+    const es = easeSeg(getKeys(), a, b, u)
+    const t = es.body
+    const tb = es.board
+    const hero = mix(a.hero, b.hero, t)
     frames.current += 1
     if (!board.current) {
       f.traverse((c) => {
@@ -422,91 +700,107 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
       })
     }
     if (board.current && frames.current > SETTLE_FRAMES) {
-      const k = 1 - turn
-      /* บอร์ด: มุม hero (ลอยเฉียง) → ราบ หัวบอร์ดชี้กล้อง · เขียนทุกเฟรม (r3f ไม่ตั้ง rotation ซ้ำถ้าไม่ re-render) */
-      board.current.rotation.set(
-        (tt.boardRotX + (BOARD_FRONT[0] - tt.boardRotX) * k) * RAD,
-        (tt.boardRotY + (BOARD_FRONT[1] - tt.boardRotY) * k) * RAD,
-        (tt.boardRotZ + (BOARD_FRONT[2] - tt.boardRotZ) * k) * RAD,
-      )
-      body.current?.rotation.set(BODY_LEAN[0] * turn, BODY_LEAN[1] * turn, BODY_LEAN[2] * turn)
+      /* บอร์ด: มุมของท่าหลัก (บวกทับมุม hero ตามน้ำหนัก hero) · เขียนทุกเฟรม */
+      /* ผสมด้วย quaternion (หมุนทางสั้นที่สุด) — ผสมมุมทีละแกนแล้วบอร์ดตีลังกาผ่านมุมแปลก ๆ ระหว่างท่า */
+      Q_A.setFromEuler(E_A.set((tt.boardRotX * a.hero + a.board[0]) * RAD, (tt.boardRotY * a.hero + a.board[1]) * RAD, (tt.boardRotZ * a.hero + a.board[2]) * RAD))
+      Q_B.setFromEuler(E_A.set((tt.boardRotX * b.hero + b.board[0]) * RAD, (tt.boardRotY * b.hero + b.board[1]) * RAD, (tt.boardRotZ * b.hero + b.board[2]) * RAD))
+      board.current.quaternion.slerpQuaternions(Q_A, Q_B, tb)
+      body.current?.rotation.set(BODY_LEAN[0] * hero, BODY_LEAN[1] * hero, BODY_LEAN[2] * hero)
       /**
-       * บอร์ดตามเท้า: Rider จัดบอร์ดไว้ครั้งเดียวใต้เท้าท่า hero แต่ท้ายเรื่องเท้าย้าย (IK หน้า-หลัง) —
-       * แนวนอนไปกลางระหว่างข้อเท้าสองข้าง · แนวตั้งให้หน้าแผ่นแตะฝ่าเท้าที่ต่ำสุด (สูตรเดียวกับ Rider:
-       * deckTop × สเกลบอร์ด + boardY ของ tuner — ท้ายเรื่องบอร์ดหมุนรอบแกนตั้งอย่างเดียว ระยะนี้จึงตั้งฉากพอดี)
-       * ไล่ตาม k · ต้นเรื่อง = ที่เดิมของ hero
+       * บอร์ดอยู่ใต้ตัวละครทุกท่า (Joe) — ไม่ใช้ตำแหน่งบอร์ดของ hero (hero วางบอร์ดเยื้องหน้าตัวโดยตั้งใจ)
+       * วัดในสเปซกลุ่ม sway (แม่ของบอร์ดกับลำตัว) ไม่ใช่สเปซโลก: ทั้งกลุ่มเอียง (roll ของท่า) "ใต้เท้า" ต้องเป็น
+       * ใต้ตามแกนตัวละคร ไม่ใช่ใต้ตามจอ
+       *   เท้า   กล่องของรองเท้าสองข้าง → กลางแนวนอน + ฝ่าเท้าที่ต่ำสุด
+       *   บอร์ด  จุดยึดที่ต้องแตะฝ่าเท้า: บอร์ดหงาย = กลางหน้าแผ่น (deckTop) · บอร์ดตะแคง/คว่ำ (ท่าพลิก) = ยอดกล่อง
+       *          ของบอร์ดที่หมุนแล้ว (ล้อ/ทรัคไม่ทะลุเท้า) · ผสมตามว่าหน้าแผ่นหงายแค่ไหน ไม่กระโดดระหว่างท่า
+       *   + boardY ของ tuner = ระยะหน้าแผ่นถึงฝ่าเท้าชุดเดียวกับ hero
        */
       const sway = board.current.parent
-      const b = body.current
-      if (!boardHome.current) boardHome.current = board.current.position.clone()
-      if (b && sway) {
-        if (!ankles.current) {
-          const l = b.getObjectByName('ankleL')
-          const r = b.getObjectByName('ankleR')
-          if (l && r) ankles.current = [l, r]
+      const bd = body.current
+      if (bd && sway) {
+        if (!feet.current) {
+          const fs: THREE.Mesh[] = []
+          for (const n of ['ankleL', 'ankleR']) bd.getObjectByName(n)?.traverse((c) => (c as THREE.Mesh).isMesh && fs.push(c as THREE.Mesh))
+          if (fs.length) feet.current = fs
         }
-        FIT_BOX.setFromObject(b)
-        const a = ankles.current
-        if (a && !FIT_BOX.isEmpty()) {
-          a[0].getWorldPosition(FIT_C)
-          a[1].getWorldPosition(FIT_A)
-          FIT_C.add(FIT_A).multiplyScalar(0.5)
-          FIT_C.y = FIT_BOX.min.y
-          sway.worldToLocal(FIT_C)
-          const deck = deckTop({ deckY: tt.bdRideY, deckThick: tt.bdThick } as Parameters<typeof deckTop>[0]) /* อ่านแค่สองช่องนี้ */ * board.current.scale.y
-          const h = boardHome.current
-          board.current.position.set(
-            h.x + (FIT_C.x - h.x) * k,
-            h.y + (FIT_C.y - deck + tt.boardY - h.y) * k,
-            h.z + (FIT_C.z - h.z) * k,
-          )
+        if (!boardBox.current) {
+          const ms: THREE.Mesh[] = []
+          board.current.traverse((c) => (c as THREE.Mesh).isMesh && ms.push(c as THREE.Mesh))
+          board.current.updateWorldMatrix(true, true)
+          boardBox.current = boxIn(new THREE.Box3(), ms, M_INV.copy(board.current.matrixWorld).invert())
+        }
+        const fm = feet.current
+        const bb = boardBox.current
+        if (fm && bb && !bb.isEmpty()) {
+          bd.updateWorldMatrix(true, true)
+          boxIn(FOOT_BOX, fm, M_INV.copy(sway.matrixWorld).invert())
+          if (!FOOT_BOX.isEmpty()) {
+            const bq = board.current.quaternion
+            const bs = board.current.scale
+            /*
+             * ช่วงกลางของบอร์ด (ตามแนวยาว = แกน x ของบอร์ด) หมุนแล้ว → ยอดของมัน · ไม่ใช้กล่องทั้งแผ่น: บอร์ดเชิดหัว
+             * ยอดกล่องทั้งแผ่นคือปลายหัว ตัวบอร์ดจะห้อยลงไปไกลจากเท้า
+             */
+            const cx = (bb.min.x + bb.max.x) / 2
+            const c = (bb.max.x - bb.min.x) * 0.12
+            B_ROT.copy(bb)
+            B_ROT.min.x = cx - c
+            B_ROT.max.x = cx + c
+            B_ROT.applyMatrix4(M_REL.compose(V_ZERO, bq, bs))
+            B_ROT.getCenter(V_A).setY(B_ROT.max.y)
+            /* กลางหน้าแผ่นหลังหมุน */
+            V_B.set(0, deckTop({ deckY: tt.bdRideY, deckThick: tt.bdThick } as Parameters<typeof deckTop>[0]) /* อ่านแค่สองช่องนี้ */, 0).applyMatrix4(M_REL)
+            const up = V_UP.set(0, 1, 0).applyQuaternion(bq).y
+            const w = smooth((up - 0.2) / 0.5)
+            V_A.lerp(V_B, w)
+            FOOT_BOX.getCenter(FIT_C)
+            board.current.position.set(FIT_C.x - V_A.x, FOOT_BOX.min.y + tt.boardY * w - V_A.y, FIT_C.z - V_A.z)
+          }
         }
       }
     }
-    /* สุดที่ 1.16 ไม่ใช่ใหญ่กว่านั้น — เกินนี้ล้อบอร์ดตกขอบล่างจอ (ลองที่ 1.28 แล้ว) */
-    const grow = 0.78 + ((devPose().grow ?? GROW_END) - 0.78) * smooth(p)
-    o.rotation.set(AIR_PITCH * RAD * turn, (YAW_FRONT + (YAW_SIDE - YAW_FRONT) * turn) * RAD, AIR_ROLL * RAD * turn)
-    o.position.set(0, AIR_LIFT * turn + (devPose().endY ?? END_Y) * (1 - turn), 0)
-    o.scale.setScalar(grow)
-    /**
-     * ท้ายเรื่อง = บอร์ดอยู่กลางจอ ตรงจุดรวมของเส้นพื้น (ref: ทุกอย่างสมมาตรรอบบอร์ด) ไล่ตาม 1 − turn
-     * ไม่ใช้กลางกรอบทั้งตัว — แขนดึงกลางกรอบเพี้ยน · ทำหลังตั้งท่า/ขนาดเฟรมนี้แล้ว
+    Q_A.setFromEuler(E_A.set(a.pitch * RAD, a.yaw * RAD, a.roll * RAD))
+    Q_B.setFromEuler(E_A.set(b.pitch * RAD, b.yaw * RAD, b.roll * RAD))
+    o.quaternion.slerpQuaternions(Q_A, Q_B, t)
+    o.position.set(mix(a.x, b.x, t), mix(a.y, b.y, t) - landC.current * LAND.drop, 0)
+    o.scale.setScalar(mix(a.grow, b.grow, t))
+    /*
+     * จังหวะ 2 (CHAR_IN): ก่อนหน้านั้นจอมีแต่หัวข้อ — ไม่วาดตัวเลย (ยกเว้นเฟรมแรก ๆ ใต้ม่านขาวทึบ ให้ shader คอมไพล์
+     * ก่อนถึงตอนพุ่งเข้า ไม่กระตุก) · พุ่งเข้าจากซ้ายบนตามแนวเส้นความเร็ว ชะลอเข้าที่ท่าเปิด
      */
-    if (board.current && frames.current > SETTLE_FRAMES) {
-      o.updateMatrixWorld(true)
-      board.current.getWorldPosition(FIT_C)
-      o.position.x = -FIT_C.x * (1 - turn)
+    const pr = prog.current ?? 0
+    const en = Math.min(1, Math.max(0, (pr - CHAR_IN[0]) / (CHAR_IN[1] - CHAR_IN[0])))
+    o.visible = en > 0.001 || (pr === 0 && frames.current < 4)
+    const fly = (1 - en) ** 3
+    if (fly > 0) {
+      o.position.x -= FLY.x * fly
+      o.position.y += FLY.y * fly
+      o.quaternion.premultiply(Q_B.setFromAxisAngle(Z_AXIS, FLY.spin * RAD * fly))
     }
-    o.position.x += START_X * turn
+
+    /* กล้อง: ตำแหน่ง/จุดเล็งของท่าหลัก ผสมเหมือนส่วนอื่น — คุมองค์ประกอบภาพทีละท่าได้ตรง ๆ */
+    const cam = camera as THREE.PerspectiveCamera
+    const ca = a.cam
+    const cb = b.cam
+    cam.fov = mix(ca.fov, cb.fov, t)
+    cam.position.set(mix(ca.x, cb.x, t), mix(ca.y, cb.y, t), mix(ca.z, cb.z, t))
+    cam.lookAt(mix(ca.lookX, cb.lookX, t), mix(ca.lookY, cb.lookY, t), 0)
+    cam.updateProjectionMatrix()
   })
   return (
-    <group ref={g}>
+    <group ref={g} visible={false}>
       <group ref={fit}>
+        {/* seamArms: ข้อต่อแขนไร้รอยต่อ — ฉากนี้มองตัวละครจากข้าง เห็นช่องที่ศอก/ไหล่ (hero ไม่เปิด ท่าแขนจูนกับริกเดิม) */}
         {/* ไม่ส่ง noLumber/noWind — แขนเหลี่ยม (lumberArms) กับลมที่เสื้อคือหน้าตาของตัวใน hero ปิดแล้วกลายเป็นแขนกลมของ GLB = คนละตัว */}
         <Suspense fallback={null}>
-          <HeroRider torsoPose={torso as never} legPose={leg as never} followOverride={follow as never} armPose={arm as never} facePose={face as never} />
+          <HeroRider torsoPose={torso as never} legPose={leg as never} followOverride={follow as never} armPose={arm as never} facePose={face as never} seamArms noIdle />
         </Suspense>
       </group>
     </group>
   )
 }
 
-/**
- * IK ขาสองท่อนในระนาบขา: ข้อเท้าเทียบสะโพก (z ไปหน้า, y ขึ้น · หน่วย mascot) → [hipX, knee] เรเดียน
- * ท่อนขาชี้ทิศ (−sin θ, −cos θ) ในแกน (z, y) — แบบเดียวกับ rotation.x ของริก · เข่างอไปหน้าเสมอ (knee บวก)
- */
-function legIK(z: number, y: number): [number, number] {
-  const c = (z * z + y * y - THIGH_A ** 2 - SHIN_B ** 2) / (2 * THIGH_A * SHIN_B)
-  const knee = Math.acos(Math.min(1, Math.max(-1, c)))
-  const phi = Math.atan2(-z, -y)
-  return [phi - Math.atan2(SHIN_B * Math.sin(knee), THIGH_A + SHIN_B * Math.cos(knee)), knee]
-}
 
-type Foot = { z?: number; y?: number }
-/** ทดลองท่า/กล้องท้ายเรื่องจากคอนโซล (dev เท่านั้น): window.__pose = { fold, front, spread, ff, fb, arm, cam } */
-function devPose(): { fold?: number; front?: 'L' | 'R'; spread?: number; ff?: Foot; fb?: Foot; arm?: Record<string, number>; cam?: Partial<typeof CAM_NEAR>; endY?: number; grow?: number; headUp?: number; gaze?: Partial<typeof GAZE_START> } {
-  return (import.meta.env.DEV && (window as unknown as { __pose?: object }).__pose) || {}
-}
 
 /* ---------- เส้นความเร็ว / เส้นพื้น ---------- */
 
@@ -515,6 +809,12 @@ function devPose(): { fold?: number; front?: 'L' | 'R'; spread?: number; ff?: Fo
  *   speed  เส้นเฉียงข้างหลังตัวละครตอนยังหันข้าง (ฝั่งซ้าย = ทิศที่มา) — จางเมื่อหันหน้า (--speed)
  *   ground เส้นพื้น perspective แผ่ออกจากใต้บอร์ด + เส้นขอบฟ้าใต้ตัว — โผล่เมื่อหันหน้าพุ่งเข้าหา (--ground)
  */
+/** ก้อนควัน (cx, cy, r) ในพิกัด viewBox 1600×900 — สองกลุ่ม ข้างหลังตัวละครต้นเรื่อง (ฝั่งซ้าย ใต้บอร์ด/หลังตัว) */
+const PUFFS: [number, number, number][] = [
+  [250, 560, 34], [286, 544, 26], [222, 586, 22], [270, 590, 18],
+  [168, 330, 26], [194, 316, 20], [148, 346, 18],
+]
+
 function SpeedLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
   /* ตัวละครต้นเรื่องอยู่ราวหนึ่งในสี่จากซ้าย (START_X) — เส้นอยู่ซ้ายสุด ข้างหลังตัว (ทิศที่พุ่งมา) */
   const speed: [number, number, number, number][] = [
@@ -547,8 +847,14 @@ function SpeedLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> 
     >
       <g style={{ opacity: 'var(--speed, 1)' }}>
         {speed.map(([x1, y1, x2, y2], i) => (
-          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />
+          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} pathLength={1} strokeDasharray="1 1" style={{ strokeDashoffset: 'calc(1 - var(--enter, 1))' }} />
         ))}
+        {/* ควันข้างหลังตอนลอย (ref: ก้อนควันขาวสองกลุ่มหลังตัว) — จางไปพร้อมเส้นความเร็วตอนลงบอร์ด */}
+        <g fill="#fff" stroke="none">
+          {PUFFS.map(([cx, cy, r], i) => (
+            <circle key={i} cx={cx} cy={cy} r={r} style={{ transformBox: 'fill-box', transformOrigin: 'center', transform: 'scale(var(--enter, 1))' }} />
+          ))}
+        </g>
       </g>
       <g style={{ opacity: 'var(--ground, 0)' }}>
         <line x1={460} y1={645} x2={1140} y2={645} />
@@ -558,6 +864,11 @@ function SpeedLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> 
       </g>
     </svg>
   )
+}
+
+/** smoothstep ของ p ในช่วง [a, b] */
+function seg(p: number, [a, b]: Span) {
+  return smooth((p - a) / (b - a))
 }
 
 function smooth(x: number) {
