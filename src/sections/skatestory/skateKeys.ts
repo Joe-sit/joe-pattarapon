@@ -49,6 +49,8 @@ export type Key = {
  *   ollie(ค้าง) → land → turn → front → release → across → charge → end
  * ระหว่าง land ถึง release มือหน้าจับขอบหัวบอร์ด (SkateStory: landing) · ช่วงกลางสายไหลต่อเนื่องไม่หยุดที่ท่า (easeSeg)
  * มุมบอร์ด: yaw ของบอร์ด + yaw ของตัว ≈ 180 ขวางจอ · ≈ 135 เฉียงเข้ากล้องขวา · ≈ 90 หัวชี้กล้อง · z บวก = ปลายขวาจอกดลง
+ * ตำแหน่งบนจอ (ref): ตัวไล่เข้ากลางจอต่อเนื่อง ไม่เลยกลางแล้วถอยกลับ — land 78% · turn 66% · front 27% · release 17% ของระยะ
+ * ollie→กลางจอ · across ถึง end อยู่กลางจอพอดี (วัดจุดกลางพิกเซลตัวละครที่ 1920×950: 714→769→798→895→919→962)
  */
 export const BASE_KEYS: Key[] = [
   /* ref 1.00 · ลอยเอนหลัง กำปั้นหลังชูขึ้นซ้ายบน บอร์ดหงายหน้าแผ่นขึ้น (ไม่คว่ำ) ใต้เท้า เชิดหัวขวาบนแบบ ollie */
@@ -64,7 +66,7 @@ export const BASE_KEYS: Key[] = [
   /* ref 3.17 · บอร์ดกลับใต้เท้าใน 2 เฟรม หน้า 3/4 ไปขวา กำปั้นยังชู มือหน้าเริ่มคว้าบอร์ด */
   {
     name: 'land', at: 0.17, hold: 0, hero: 0,
-    x: -1.55, y: -0.4, grow: 1.15, yaw: 45, pitch: 0, roll: 0,
+    x: -1.63, y: -0.4, grow: 1.15, yaw: 45, pitch: 0, roll: 0,
     fold: 12, lean: 0, headPitch: 0, headYaw: -0.4, eyes: 0.3,
     front: { z: 0.6, y: -1.75 }, back: { z: -0.6, y: -1.75 }, spread: 0,
     board: [0, 125, 0],
@@ -74,7 +76,7 @@ export const BASE_KEYS: Key[] = [
   /* ref 3.27 · ย่อเข่าสูง หันเข้ากล้อง บอร์ดเฉียงหัวลงขวาล่าง มือจับขอบหัวบอร์ด */
   {
     name: 'turn', at: 0.24, hold: 0, hero: 0,
-    x: -1.2, y: -0.35, grow: 1.3, yaw: 35, pitch: 8, roll: 0,
+    x: -1.47, y: -0.35, grow: 1.3, yaw: 35, pitch: 8, roll: 0,
     fold: 25, lean: 0, headPitch: -10, headYaw: -0.35, eyes: 0.2,
     front: { z: 0.5, y: -1.45 }, back: { z: -0.4, y: -1.25 }, spread: 0,
     board: [0, 110, 15],
@@ -84,7 +86,7 @@ export const BASE_KEYS: Key[] = [
   /* ref 3.50 · หน้าเกือบตรง ตัวใหญ่ขึ้น บอร์ดเฉียงลงขวาล่างชันขึ้น ยังจับบอร์ด */
   {
     name: 'front', at: 0.34, hold: 0, hero: 0,
-    x: -0.5, y: -0.4, grow: 1.45, yaw: 15, pitch: 5, roll: 0,
+    x: -1.22, y: -0.4, grow: 1.45, yaw: 15, pitch: 5, roll: 0,
     fold: 25, lean: 0, headPitch: -15, headYaw: -0.15, eyes: 0,
     front: { z: 0.5, y: -1.5 }, back: { z: -0.4, y: -1.25 }, spread: 0,
     board: [0, 120, 22],
@@ -94,42 +96,42 @@ export const BASE_KEYS: Key[] = [
   /* ref 3.63 · ปล่อยมือ แขนกางออก บอร์ดเฉียงตื้นลง */
   {
     name: 'release', at: 0.44, hold: 0, hero: 0,
-    x: -0.3, y: -0.5, grow: 1.3, yaw: 8, pitch: 0, roll: 0,
+    x: -1.03, y: -0.5, grow: 1.3, yaw: 8, pitch: 0, roll: 0,
     fold: 20, lean: 0, headPitch: -10, headYaw: 0, eyes: 0,
     front: { z: 0.45, y: -1.5 }, back: { z: -0.4, y: -1.4 }, spread: 0,
     board: [0, 150, 10],
     arm: { aimX: 1, aimY: -0.7, aimZ: 0.2, mugShZ: -1.6, mugShX: -0.2, mugElX: 0 },
     cam: { x: -0.2, y: 0.3, z: 6.2, fov: 34, lookX: -0.2, lookY: -0.1 },
   },
-  /* ref 3.80 · หน้าตรง บอร์ดขวางจอ ยืนกางขา แขนกางทรงตัว (เส้นพื้นโผล่) */
+  /* ref 3.80 · หน้าตรง บอร์ดขวางจอ ขาขนานกว้างเท่าสะโพก แขนกางทรงตัว (เส้นพื้นโผล่) */
   {
     name: 'across', at: 0.54, hold: 0, hero: 0,
-    x: 0, y: -0.45, grow: 1.15, yaw: 0, pitch: 0, roll: 0,
+    x: -0.6, y: -0.45, grow: 1.15, yaw: 0, pitch: 0, roll: 0,
     fold: 15, lean: 0, headPitch: -8, headYaw: 0, eyes: 0,
-    front: { z: 0.05, y: -1.5 }, back: { z: -0.05, y: -1.5 }, spread: 0.35,
+    front: { z: 0.05, y: -1.5 }, back: { z: -0.05, y: -1.5 }, spread: 0,
     board: [0, 180, 0],
     arm: { aimX: 1, aimY: -0.4, aimZ: 0.3, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
     cam: { x: 0, y: 0.1, z: 6, fov: 36, lookX: 0, lookY: -0.25 },
   },
-  /* ref 4.13 · พุ่งเข้ากล้อง เท้าหน้ายื่น บอร์ดหัวชี้กล้อง กล้องต่ำใกล้ */
+  /* ref 4.13 · พุ่งเข้ากล้อง เท้าหน้ายื่น บอร์ดหัวชี้กล้อง กล้องต่ำใกล้ · ตัวกลางจอพอดี (กล้อง x 0, ตัว x −0.5 ชดเชยจุดศูนย์ของโมเดล — วัดกับเส้นกลางจอ) */
   {
     name: 'charge', at: 0.74, hold: 0, hero: 0,
-    x: -0.35, y: -0.3, grow: 0.95, yaw: 0, pitch: 0, roll: 0,
+    x: -0.5, y: -0.3, grow: 0.95, yaw: 0, pitch: 0, roll: 0,
     fold: 20, lean: 0, headPitch: -15, headYaw: 0, eyes: 0,
     front: { z: 0.9, y: -1.6 }, back: { z: -0.5, y: -1.55 }, spread: 0,
     board: [0, 90, 0],
     arm: { aimX: 1, aimY: -0.3, aimZ: 0.2, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
-    cam: { x: -0.3, y: -1.4, z: 2.4, fov: 62, lookX: -0.3, lookY: -0.15 },
+    cam: { x: 0, y: -1.4, z: 2.4, fov: 62, lookX: 0, lookY: -0.15 },
   },
   /* ท่าเดียวกับ charge ใกล้ขึ้นช้า ๆ จนจบช่วงตรึง */
   {
     name: 'end', at: 1, hold: 0, hero: 0,
-    x: -0.35, y: -0.3, grow: 1, yaw: 0, pitch: 0, roll: 0,
+    x: -0.5, y: -0.3, grow: 1, yaw: 0, pitch: 0, roll: 0,
     fold: 20, lean: 0, headPitch: -15, headYaw: 0, eyes: 0,
     front: { z: 0.9, y: -1.6 }, back: { z: -0.5, y: -1.55 }, spread: 0,
     board: [0, 90, 0],
     arm: { aimX: 1, aimY: -0.3, aimZ: 0.2, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
-    cam: { x: -0.3, y: -1.4, z: 2.4, fov: 62, lookX: -0.3, lookY: -0.15 },
+    cam: { x: 0, y: -1.4, z: 2.4, fov: 62, lookX: 0, lookY: -0.15 },
   },
 ]
 
@@ -210,6 +212,33 @@ const PATCHES: { rev: number; apply: (ks: Key[]) => void }[] = [
     apply: (ks) => {
       const k = ks.find((x) => x.name === 'ollie')
       if (k) k.board = [0, 140, 0]
+    },
+  },
+  {
+    /* ท่า across ขาห่างเกิน (Joe) — ขาขนานกว้างเท่าสะโพก */
+    rev: 5,
+    apply: (ks) => {
+      const k = ks.find((x) => x.name === 'across')
+      if (k) k.spread = 0
+    },
+  },
+  {
+    /* จังหวะจบตัวต้องอยู่กลางจอ (Joe) — กล้องกลาง ตัว x −0.5 (วัดกับเส้นกลางจอที่ 1920×950) */
+    rev: 6,
+    apply: (ks) => {
+      for (const k of ks)
+        if (k.name === 'charge' || k.name === 'end') {
+          k.x = -0.5
+          k.cam = { ...k.cam, x: 0, lookX: 0 }
+        }
+    },
+  },
+  {
+    /* ท่าก่อนจบไล่เข้ากลางจอให้สอดคล้องกับจังหวะจบ (Joe) — ไม่เลยกลางไปขวาแล้วถอยกลับ */
+    rev: 7,
+    apply: (ks) => {
+      const X: Record<string, number> = { land: -1.63, turn: -1.47, front: -1.22, release: -1.03, across: -0.6 }
+      for (const k of ks) if (k.name in X) k.x = X[k.name]
     },
   },
 ]
