@@ -196,6 +196,7 @@ const GROUPS: Group[] = [
       sub('cam', 'fov', 'fov', 20, 90, 1),
       sub('cam', 'lookX', 'เล็ง x', -4, 4, 0.01),
       sub('cam', 'lookY', 'เล็ง y', -3, 3, 0.01),
+      sub('cam', 'roll', 'เอียงกล้อง°', -45, 45, 1),
     ],
   },
   {

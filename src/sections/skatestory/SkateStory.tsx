@@ -8,7 +8,7 @@ import { DEFAULTS, getTuner, useTuner } from '@/newhero/tuner'
 import { Gloss } from '@/newhero/NewHeroScene'
 import { CameraFX } from '@/newhero/CameraFX'
 import { deckTop } from '@/newhero/Skateboard'
-import { baseKey, FRONT_LEG, getKeys, legFK, legIK, legWeight, type Key } from './skateKeys'
+import { BASE_KEYS, baseKey, FRONT_LEG, getKeys, legFK, legIK, legWeight, type Key } from './skateKeys'
 
 /**
  * What I do แบบ "สเกตเข้าหากล้อง" — โครงตามหน้า about ของ stormlikes.com (ยังไม่ปั้นของใหม่ วางผังอย่างเดียว)
@@ -20,14 +20,16 @@ import { baseKey, FRONT_LEG, getKeys, legFK, legIK, legWeight, type Key } from '
  *   การ์ด     การ์ดสี่ใบกระจายรอบตัวละคร สลับซ้ายขวา เลื่อนขึ้นไปตามหน้า (ไม่ตรึง) — ผ่านหน้า/ทับขอบตัวละคร
  *
  * ตัวละครคือ HeroRider ตัวเดียวกับ hero (ไม่ได้ปั้นใหม่) ในแคนวาสของตัวเอง หมุน/ลงพื้น/ขยายตามระยะเลื่อน (ดู Rider)
- * เส้นความเร็ว/เส้นพื้นเป็นเส้น SVG ขาวธรรมดา (ดู SpeedLines)
+ * เปิดตัว/ก่อนพุ่งตามคลิป Duo (ref ชุดที่สอง): พุ่งผ่านตัวเล็ก → ตัดภาพเป็นภาพใกล้ เมฆไหลผ่าน → ย่อเตรียมก่อนพุ่ง (ดู TEASE, ANTIC)
+ * กองเมฆ หาง เมฆไหล ฝุ่น เส้นพื้น เป็น SVG แบน (ดู sky)
  *
  * ข้อความจริงเท่านั้น: การ์ดใช้คำอธิบายจาก SKILLS (sections/whatido) — Research ในข้อมูลยังเป็น Lorem รอ Joe เขียน
  * จึงไม่แสดง · Ship ยังไม่มีข้อความ · ย่อหน้าแนะนำยังไม่มี (INTRO ว่าง = ไม่วาด)
  */
 
 /** ความสูงทั้ง section (หน่วยความสูงจอ) — ช่วงที่ตัวละครตรึงอยู่ = ความสูงนี้ลบหนึ่งจอ */
-const SECTION_VH = 3.6
+/* Joe: ตอนนี้มีแค่ท่ากำลังพุ่ง ยังไม่ต่อเรื่อง — ช่วงตรึงยาวหนึ่งจอพอ (ความคืบหน้า 1 = เลื่อน 1 จอ) */
+const SECTION_VH = 2
 /** ม่านขาวรับช่วงจากม่านเมฆของ hero จางหมดเมื่อเลื่อนเข้ามาเท่านี้ (หน่วยจอ) */
 const VEIL_VH = 0.18
 const SKY = 'linear-gradient(180deg, #1f6fe0 0%, #3f8cf0 55%, #6aaaf5 100%)'
@@ -54,12 +56,14 @@ const isLorem = (s: string) => /lorem ipsum/i.test(s)
  *   x ขอบซ้ายการ์ด / y ขอบบนตอนกลางช่วง (สัดส่วนจอ)
  */
 const CARDS = [
-  { title: 'Research', body: desc('Research'), x: 0.58, y: 0.42, from: 0.14, to: 0.34 },
-  { title: 'Design', body: desc('Design'), x: 0.7, y: 0.48, from: 0.32, to: 0.52 },
-  { title: 'Code', body: desc('Coding'), x: 0.05, y: 0.42, from: 0.5, to: 0.7 },
-  { title: 'Ship', body: '', x: 0.77, y: 0.45, from: 0.68, to: 0.9 },
+  { title: 'Research', body: desc('Research'), x: 0.58, y: 0.42, from: 0.27, to: 0.428 },
+  { title: 'Design', body: desc('Design'), x: 0.7, y: 0.48, from: 0.41, to: 0.584 },
+  { title: 'Code', body: desc('Coding'), x: 0.05, y: 0.42, from: 0.566, to: 0.74 },
+  { title: 'Ship', body: '', x: 0.77, y: 0.45, from: 0.722, to: 0.913 },
 ].map((c) => ({ ...c, body: isLorem(c.body) ? '' : c.body }))
 /** การ์ด: ช่วงเข้า/ออก (สัดส่วนความคืบหน้า) · ลอยขึ้นตลอดช่วงของมัน (สัดส่วนจอ) · ระยะเข้า/ออกแนวตั้ง */
+/** การ์ดพักไว้ — Joe: ตอนนี้ทำแค่ท่ากำลังพุ่ง ยังไม่ต่อเรื่อง (ช่วงการ์ดเดิมผูกกับท่าสเกตที่เอาออก) */
+const STORY_CARDS = false
 const CARD_FADE = 0.05
 const CARD_DRIFT = 0.1
 const CARD_TRAVEL = 0.16
@@ -67,20 +71,37 @@ const CARD_TRAVEL = 0.16
  * จังหวะ 1 — หัวข้ออย่างเดียว (ยังไม่มีตัวละคร เส้นความเร็ว ควัน): หัวข้อใหญ่กลางจอ ตัวอักษรโผล่จากใต้ขอบบรรทัด
  * ทีละตัว เอียงแล้วตั้งตรง · ตัวแรกเริ่มที่ HEAD_IN[0] (ม่านขาวกำลังจาง) ตัวสุดท้ายเข้าที่ HEAD_IN[1]
  */
-const HEAD_IN: Span = [0.03, 0.095]
+const HEAD_IN: Span = [0.09, 0.285]
 /** ระยะของตัวอักษรหนึ่งตัว (สัดส่วนความคืบหน้า) — ที่เหลือของ HEAD_IN แบ่งเป็นระยะห่างระหว่างตัว */
-const LETTER_DUR = 0.032
+const LETTER_DUR = 0.096
 /** ตอนอยู่กลางจอหัวข้อใหญ่กว่าตอนเข้าที่เท่านี้ */
 const HEAD_BIG = 0.16
 const HEAD_CHARS = HEADLINE.map((l) => [...l])
 const HEAD_N = HEAD_CHARS.flat().filter((c) => c !== ' ').length
 /**
- * จังหวะ 2 — หัวข้อเลื่อนขึ้นที่ของมัน + ตัวละครพุ่งเข้าจากซ้ายบนตามแนวเส้นความเร็ว (เส้นกับควันโผล่พร้อมตัว)
- * ลงท่าเปิดก่อนการ์ดใบแรกเข้า (CARDS[0].from)
+ * จังหวะ 2 — โชว์ก่อนค่อยเห็นชัด (ref: คลิป Duo 0.27–1.27 วิ ไล่ทีละเฟรม)
+ *   TEASE  ตัวละครตัวเล็กพุ่งจากหลังกองเมฆซ้ายล่าง เฉียงขึ้นหลุดจอขวาบน ความเร็วคงที่ (ref 6 เฟรม) ทิ้งหางโปร่งแสง
+ *          เมฆแตกกระเซ็นตรงจุดพุ่ง ก้อนกระเซ็นหดเป็นเศษลอยค้าง · หัวข้อเลื่อนขึ้นที่ของมันช่วงเดียวกัน
+ *          เหรียญเด้งออกจากกองเมฆลอยตามทางขึ้นขวา หมุนพลิก (ref 0.43–1.13)
+ *   CUT    ฟ้าว่างครู่หนึ่ง (ref 5 เฟรม) แล้วตัดภาพทันที: ตัวละครใหญ่ท่าเปิด ยืดตัวแวบหนึ่ง (smear) · กองเมฆหาย ·
+ *          เมฆก้อนใหญ่ไหลผ่านข้างหลังลงล่าง = กล้องขึ้นตามตัว ชะลอหยุดตอนลงบอร์ด · เหรียญลอยตามขึ้นมาจากซ้ายล่าง
+ *          ท่าตัวละครหลังตัดภาพ: hover → spread (ย่อ หลับตายิ้ม กระพือแขน) → ยืดพุ่งเข้าท่า ollie — ดู skateKeys + moves
+ *          ตอนพุ่ง เหรียญตามทางขึ้นขวาและโตขึ้นเข้าหากล้อง (ref 2.65–3.0)
  */
-const CHAR_IN: Span = [0.09, 0.14]
-/** ตัวละครเริ่มพุ่งห่างจากที่ของท่าเปิด (หน่วยโลก: ซ้าย, บน) + เอนหลังตอนพุ่ง (องศา) — แนวเดียวกับเส้นความเร็ว ~40° */
-const FLY = { x: 4.6, y: 3.6, spin: 18 }
+const TEASE: Span = [0.285, 0.36]
+const CUT = 0.51
+/** ทางพุ่ง (พิกัด viewBox 1600×900 ของชั้นเมฆ — จุดกลางตัว): หลังกองเมฆ → พ้นจอขวาบน · ขนาดตัว (grow) · เอียงไปทางที่พุ่ง (องศา) */
+const STREAK = { from: [210, 900] as const, to: [1760, -220] as const, grow: 0.4, lean: -45, trail: 0.38, width: 62 }
+/** ตัดภาพ: ยืดตามแกนตัวแล้วคืนในช่วงความคืบหน้านี้ */
+const POP = { stretch: 0.14, dur: 0.036 }
+/** เมฆไหลหลังตัดภาพ: ระยะไหลต่อความคืบหน้า 1 (viewBox) — ก้อนใกล้ไหลเร็วกว่า (ตัวคูณในแต่ละก้อน) · วนต่อเนื่อง */
+const RISE = 5200
+/**
+ * ก่อนพุ่งเข้ากล้อง (ท่า ACROSS → CHARGE) — ref Duo 2.37–2.73: ย่อเตรียม (anticipation) → ยืดแวบเดียว → พุ่ง
+ *   สัดส่วนของทาง ACROSS→CHARGE: ย่อ 0.02–0.32 ปล่อยถึง 0.4 · ยืดพีกราว 0.42 คืนถึง 0.6 · ฝุ่นพุ่งเข้ากล้องตั้งแต่ 0.4
+ *   fold ก้มตัว (องศา) · legUp ข้อเท้าเข้าหาสะโพก (หน่วย mascot) · drop จมทั้งตัว (หน่วยโลก) · squash/stretch สัดส่วนแกนตัว
+ */
+const ANTIC = { fold: 10, legUp: 0.45, drop: 0.1, squash: 0.1, stretch: 0.12 }
 
 /** เครื่องมือ timeline จัดท่าเอง — dev เท่านั้น (production ไม่โหลดไฟล์นี้เลย) */
 const SkateTimeline = import.meta.env.DEV ? lazy(() => import('./SkateTimeline')) : null
@@ -88,6 +109,11 @@ const SkateTimeline = import.meta.env.DEV ? lazy(() => import('./SkateTimeline')
 export function SkateStory({ id }: { id?: string }) {
   const sec = useRef<HTMLElement>(null)
   const lines = useRef<SVGSVGElement>(null)
+  /** ชั้นฟ้าหลังตัว (หาง + เมฆไหล) / หน้าตัว (กองเมฆ + กระเซ็น) — เขียนทุกเฟรมเลื่อน (ดู sky) */
+  const back = useRef<SVGSVGElement>(null)
+  const front = useRef<SVGSVGElement>(null)
+  /** ชั้นเหรียญ: หน้าหัวข้อ หลังตัวละคร/กองเมฆ */
+  const mid = useRef<SVGSVGElement>(null)
   const veil = useRef<HTMLDivElement>(null)
   /** หัวข้อ — จางเข้าทีละบรรทัดครั้งเดียวตอนม่านขาวใกล้หมด (เขียน DOM ตรง ไม่ผ่าน state) */
   const head = useRef<HTMLHeadingElement>(null)
@@ -117,15 +143,10 @@ export function SkateStory({ id }: { id?: string }) {
       const vh = window.innerHeight || 1
       const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - vh)))
       prog.current = p
+      /* เส้นพื้น perspective ใต้บอร์ดตอนหันหน้าพุ่งเข้าหา (แบบ ref stormlikes) · ชั้นเมฆ/หาง/ฝุ่น (แบบ ref Duo) */
       const svg = lines.current
-      if (svg) {
-        /* เส้นความเร็วข้างหลังตอนยังหันข้าง · เส้นพื้น perspective ใต้บอร์ดตอนหันหน้าพุ่งเข้าหา (แบบ ref) */
-        /* เส้นความเร็ว/ควันโผล่พร้อมตัวละครในจังหวะ 2 (เส้นลากตามหลังตัว) แล้วจางตอนออกจากท่า OLLIE */
-        const enter = seg(p, CHAR_IN)
-        svg.style.setProperty('--enter', seg(p, [CHAR_IN[0] + 0.01, CHAR_IN[1]]).toFixed(3))
-        svg.style.setProperty('--speed', (enter * (1 - seg(p, T_SPEED))).toFixed(3))
-        svg.style.setProperty('--ground', seg(p, T_GROUND).toFixed(3))
-      }
+      if (svg) svg.style.setProperty('--ground', T_GROUND ? seg(p, T_GROUND).toFixed(3) : '0')
+      sky(p, back.current, mid.current, front.current, svg)
       const v = veil.current
       if (v) v.style.opacity = String(1 - smooth(-r.top / (vh * VEIL_VH)))
       /* การ์ดเลื่อนขึ้นตามความคืบหน้า (หลังท่าเปิดเรื่อง) */
@@ -156,8 +177,8 @@ export function SkateStory({ id }: { id?: string }) {
           ch.style.transform = `translate3d(0, ${((1 - a) * 115).toFixed(1)}%, 0) rotate(${((1 - a) * 14).toFixed(2)}deg)`
           ch.style.opacity = Math.min(1, a * 1.6).toFixed(3)
         })
-        /* จังหวะ 2: จากกลางจอ (ใหญ่) เลื่อนขึ้นที่ของมัน — ระยะวัดจากกล่องเลย์เอาต์ (offset ไม่นับ transform) */
-        const m = seg(p, CHAR_IN)
+        /* จังหวะ 2: จากกลางจอ (ใหญ่) เลื่อนขึ้นที่ของมันระหว่างตัวละครพุ่งผ่าน — ระยะวัดจากกล่องเลย์เอาต์ (offset ไม่นับ transform) */
+        const m = seg(p, [TEASE[0], CUT])
         const cy = h.offsetTop + ((h.offsetParent as HTMLElement | null)?.offsetTop ?? 0) + h.offsetHeight / 2
         h.style.transform = `translate3d(0, ${((vh / 2 - cy) * (1 - m)).toFixed(1)}px, 0) scale(${(1 + HEAD_BIG * (1 - m)).toFixed(3)})`
       }
@@ -180,6 +201,7 @@ export function SkateStory({ id }: { id?: string }) {
       {/* ── กลาง: ช่องตัวละครตรึงจอ ── */}
       <div className="sticky top-0 h-[100svh] w-full overflow-hidden">
         <div ref={veil} className="pointer-events-none absolute inset-0 z-10 bg-white" aria-hidden />
+        <SkyBack svgRef={back} />
         {/* หัวข้อตรึงอยู่ข้างหลังตัวละคร (ref: ตัวละครทับตัวหนังสือ การ์ดเลื่อนผ่านหน้า) */}
         <header className="pointer-events-none absolute inset-x-0 top-0 px-[clamp(20px,6vw,120px)] pt-[clamp(80px,14svh,160px)]">
           <h2
@@ -204,7 +226,8 @@ export function SkateStory({ id }: { id?: string }) {
           </h2>
           {INTRO && <p className="mx-auto mt-6 max-w-[400px] text-[17px] leading-snug text-white/90">{INTRO}</p>}
         </header>
-        <SpeedLines svgRef={lines} />
+        <GroundLines svgRef={lines} />
+        <SkyMid svgRef={mid} />
         {/* ตัวละครสเกต — HeroRider ตัวเดียวกับ hero (ลายเสื้อ ผม หน้า บอร์ด ค่าจูนชุดเดียวกัน) ไม่ได้ปั้นใหม่ */}
         <div className="absolute inset-0" aria-hidden>
           {/**
@@ -230,8 +253,9 @@ export function SkateStory({ id }: { id?: string }) {
             </HeroLook>
           </Canvas>
         </div>
+        <SkyFront svgRef={front} />
         {/* การ์ดในฉาก: หน้าตัวละคร ใต้ม่านขาว (z-5 < ม่าน z-10) · ตำแหน่งแนวตั้งเขียนทุกเฟรมเลื่อน */}
-        {CARDS.map((c, i) => (
+        {STORY_CARDS && CARDS.map((c, i) => (
           <article
             key={c.title}
             ref={(el) => {
@@ -315,6 +339,8 @@ const ARM_JOINTS = [
 ] as const
 const ARM_AIM = ['aimX', 'aimY', 'aimZ'] as const
 const ARM_SLERPED = new Set<string>([...ARM_JOINTS.flat(), ...ARM_AIM])
+/** บอร์ด — ซ่อนไว้ (Joe: ไม่เอาท่าสเกตแล้ว ตอนนี้ท่ากำลังพุ่งอย่างเดียว) · ระบบวางบอร์ดใต้เท้ายังทำงาน เปิดคืนได้ทันที */
+const SHOW_BOARD = false
 /** Rider จัดบอร์ดให้แนบเท้าเองช่วงแรก (วัดจากท่าบอร์ด) — รอให้จัดเสร็จก่อนค่อยแตะบอร์ด */
 const SETTLE_FRAMES = 60
 
@@ -338,8 +364,14 @@ function landing(ks: Key[], p: number) {
   const find = (...ns: string[]) => ks.find((k) => ns.includes(k.name))
   const o = find('ollie') ?? baseKey('ollie')
   /* ref: บอร์ดกลับใต้เท้าใน 2 เฟรมที่ท่า LAND แล้วมือจับหัวบอร์ดค้างไว้จนถึงท่า RELEASE (ชุดท่าเก่า: grab / approach) */
-  const gk = find('land', 'grab') ?? baseKey('land')
-  const ap = find('release', 'approach') ?? baseKey('release')
+  const gk = find('land', 'grab')
+  const ap = find('release', 'approach')
+  /* ชุดท่าที่ไม่มีลงบอร์ด (ตอนนี้: ท่าพุ่งอย่างเดียว) — ไม่ซับแรง ไม่จับบอร์ด */
+  if (!gk || !ap) {
+    LAND_OUT.c = 0
+    LAND_OUT.g = 0
+    return LAND_OUT
+  }
   const at = gk.at - (gk.at - (o.at + o.hold)) * 0.15
   const s = (p - at) / LAND.dur
   let c = 0
@@ -355,9 +387,49 @@ function landing(ks: Key[], p: number) {
 /** หน้าการ์ตูน: เลื่อน (สัดส่วนความกว้างหน้า) / ย่อ เทียบค่า hero */
 const FACE_SHIFT = { x: -0.08, scale: 0.9 }
 
-/** ref: ควันหายตอนลงบอร์ด เส้นความเร็วหมดตอนเริ่มหัน (ท่า TURN) · เส้นพื้นโผล่ตอนหันตรงบอร์ดขวางจอ (ท่า ACROSS) */
-const T_SPEED: Span = [baseKey('ollie').at + baseKey('ollie').hold, baseKey('turn').at]
-const T_GROUND: Span = [baseKey('across').at - 0.06, baseKey('across').at]
+/** ref: เส้นพื้นโผล่ตอนหันตรงบอร์ดขวางจอ (ท่า ACROSS) */
+const ACROSS = BASE_KEYS.find((k) => k.name === 'across')
+/* ไม่มีท่า ACROSS (ตอนนี้: ท่าพุ่งอย่างเดียว) = ไม่มีเส้นพื้น */
+const T_GROUND: Span | null = ACROSS ? [ACROSS.at - 0.06, ACROSS.at] : null
+
+/** ทาง ACROSS → CHARGE ที่ p เป็นสัดส่วน (0 = ท่า ACROSS, 1 = ท่า CHARGE, เกิน 1 ต่อไปถึงท้ายเรื่อง) — อ่านท่าที่ใช้จริง */
+function runUp(ks: Key[], p: number) {
+  const a = ks.find((k) => k.name === 'across')
+  const b = ks.find((k) => k.name === 'charge')
+  if (!a || !b) return -1
+  return (p - a.at - a.hold) / Math.max(1e-4, b.at - a.at - a.hold)
+}
+/** กระพือแขนตอนเตรียมพุ่ง (ref Duo 2.37–2.60 ตีปีกสองที): ทิศแขนชี้ขึ้น-ลง (หน่วยทิศ) / ไหล่แขนอีกข้าง (เรเดียน) */
+const FLAP = { aim: 0.6, mug: 0.7 }
+const MOVE_OUT = { c: 0, s: 0, shut: 0, flap: 0 }
+/**
+ * ท่าทับบนท่าหลักตามความคืบหน้า p — ย่อ c, ยืด s, หลับตายิ้ม shut (0..1), กระพือแขน flap (−1..1):
+ *   SPREAD (ref Duo 2.17–2.73)  ระหว่างค้างท่า: ย่อตัว ไหลลง หลับตายิ้ม กระพือแขนสองที →
+ *                               ออกจากท่าค้าง: ยืดตัว ลืมตา พุ่งเข้าท่าถัดไป (OLLIE)
+ *   ACROSS → CHARGE             ย่อเตรียม → ยืดแวบเดียว → พุ่งเข้ากล้อง
+ */
+function moves(ks: Key[], p: number) {
+  const u = runUp(ks, p)
+  let c = smooth((u - 0.02) / 0.3) * (1 - smooth((u - 0.32) / 0.08))
+  let s = smooth((u - 0.34) / 0.08) * (1 - smooth((u - 0.42) / 0.18))
+  MOVE_OUT.shut = 0
+  MOVE_OUT.flap = 0
+  const i = ks.findIndex((k) => k.name === 'spread')
+  const sp = ks[i]
+  const nx = ks[i + 1]
+  if (sp && nx && sp.hold > 0) {
+    const w = (p - sp.at) / sp.hold
+    const v = (p - sp.at - sp.hold) / Math.max(1e-4, nx.at - sp.at - sp.hold)
+    c = Math.max(c, smooth(w / 0.45) * (1 - smooth((w - 0.88) / 0.12)))
+    s = Math.max(s, smooth(v / 0.25) * (1 - smooth((v - 0.25) / 0.55)))
+    MOVE_OUT.shut = smooth((w - 0.15) / 0.2) * (1 - smooth((w - 0.92) / 0.08))
+    const f = Math.min(1, Math.max(0, (w - 0.25) / 0.65))
+    MOVE_OUT.flap = Math.sin(f * Math.PI * 4) * Math.sin(f * Math.PI)
+  }
+  MOVE_OUT.c = c
+  MOVE_OUT.s = s
+  return MOVE_OUT
+}
 
 const FIT_BOX = new THREE.Box3()
 const FIT_SIZE = new THREE.Vector3()
@@ -512,6 +584,9 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
     landC.current = ld.c
     torso.foldX += (ld.c * LAND.fold + ld.g * LAND.grabFold) * RAD
     torso.headX += ld.c * LAND.nod * RAD
+    /* ย่อเตรียมก่อนพุ่ง: ก้มตัว + ยกเข่า (ลำตัวจม/ยืดอยู่ในลูปหลัก · แขน/ตาข้างล่าง) */
+    const an = moves(getKeys(), prog.current ?? 0)
+    torso.foldX += an.c * ANTIC.fold * RAD
 
     /**
      * มือคว้าขอบบอร์ด (ขอบข้างที่ใกล้ไหล่ กลางแผ่น) — ระยะเกินแขน = ยกเข่าดึงบอร์ดขึ้นมาหามือ
@@ -582,7 +657,7 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
       const yb = mix(fb.y, hy, lb)
       /* ซับแรง + ยกเข่าช่วยมือเอื้อม — ข้อเท้าไม่ขึ้นเกินระดับใต้สะโพก (-0.45) ขาจะพับทะลุตัว · ค่าติดลบ (เด้งเลย) ผ่านได้ */
       const y0 = mix(ya, yb, t)
-      const add = ld.c * LAND.legUp + lift
+      const add = ld.c * LAND.legUp + an.c * ANTIC.legUp + lift
       const [h, k] = legIK(mix(ka, kb, t), add < 0 ? y0 + add : y0 + Math.max(0, Math.min(add, -0.3 - y0)))
       const o = leg[side]
       o.hipX = h
@@ -629,8 +704,9 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
     Q_B.identity().slerp(Q_A, ta)
     V_A.applyQuaternion(Q_B)
     arm.aimX = V_A.x
-    arm.aimY = V_A.y
+    arm.aimY = V_A.y + an.flap * FLAP.aim
     arm.aimZ = V_A.z
+    arm.mugShZ -= an.flap * FLAP.mug
 
     /* มือจับบอร์ด: แขนเล็งหาขอบบอร์ด (สเปซแม่ของไหล่ — ทิศที่ริกใช้) · ปลดการหมุนทั้งแขน · ศอกเหยียด */
     const sh = shoulder.current
@@ -663,9 +739,10 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
     /* หน้าทั้งชุดอยู่กลางผิวหน้าที่เห็นจริง (ระหว่างผมข้างสองฝั่ง) — ค่า hero เยื้องขวาและใหญ่ มุม 3/4 ของฉากนี้ตาขวาไปอยู่ใต้ผมข้าง */
     face.x = tt.fcX + FACE_SHIFT.x
     face.scale = tt.fcScale * FACE_SHIFT.scale
+    face.shut = an.shut
   }, -900)
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, size }) => {
     const o = g.current
     const f = fit.current
     if (!o || !f) return
@@ -699,6 +776,7 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
         }
       })
     }
+    if (board.current) board.current.visible = SHOW_BOARD
     if (board.current && frames.current > SETTLE_FRAMES) {
       /* บอร์ด: มุมของท่าหลัก (บวกทับมุม hero ตามน้ำหนัก hero) · เขียนทุกเฟรม */
       /* ผสมด้วย quaternion (หมุนทางสั้นที่สุด) — ผสมมุมทีละแกนแล้วบอร์ดตีลังกาผ่านมุมแปลก ๆ ระหว่างท่า */
@@ -762,21 +840,14 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
     Q_A.setFromEuler(E_A.set(a.pitch * RAD, a.yaw * RAD, a.roll * RAD))
     Q_B.setFromEuler(E_A.set(b.pitch * RAD, b.yaw * RAD, b.roll * RAD))
     o.quaternion.slerpQuaternions(Q_A, Q_B, t)
-    o.position.set(mix(a.x, b.x, t), mix(a.y, b.y, t) - landC.current * LAND.drop, 0)
-    o.scale.setScalar(mix(a.grow, b.grow, t))
-    /*
-     * จังหวะ 2 (CHAR_IN): ก่อนหน้านั้นจอมีแต่หัวข้อ — ไม่วาดตัวเลย (ยกเว้นเฟรมแรก ๆ ใต้ม่านขาวทึบ ให้ shader คอมไพล์
-     * ก่อนถึงตอนพุ่งเข้า ไม่กระตุก) · พุ่งเข้าจากซ้ายบนตามแนวเส้นความเร็ว ชะลอเข้าที่ท่าเปิด
-     */
     const pr = prog.current ?? 0
-    const en = Math.min(1, Math.max(0, (pr - CHAR_IN[0]) / (CHAR_IN[1] - CHAR_IN[0])))
-    o.visible = en > 0.001 || (pr === 0 && frames.current < 4)
-    const fly = (1 - en) ** 3
-    if (fly > 0) {
-      o.position.x -= FLY.x * fly
-      o.position.y += FLY.y * fly
-      o.quaternion.premultiply(Q_B.setFromAxisAngle(Z_AXIS, FLY.spin * RAD * fly))
-    }
+    const an = moves(getKeys(), pr)
+    o.position.set(mix(a.x, b.x, t), mix(a.y, b.y, t) - landC.current * LAND.drop - an.c * ANTIC.drop, 0)
+    /* ยืด/ย่อตามแกนตัว (สเกลของกลุ่มที่หมุนตามท่าแล้ว): ยืดแวบตอนตัดภาพ (smear) · ย่อเตรียม → ยืดตอนพุ่งเข้ากล้อง */
+    const gr = mix(a.grow, b.grow, t)
+    const pop = pr >= CUT ? POP.stretch * (1 - seg(pr, [CUT, CUT + POP.dur])) : 0
+    const st = pop - ANTIC.squash * an.c + ANTIC.stretch * an.s
+    o.scale.set(gr * (1 - st / 2), gr * (1 + st), gr * (1 - st / 2))
 
     /* กล้อง: ตำแหน่ง/จุดเล็งของท่าหลัก ผสมเหมือนส่วนอื่น — คุมองค์ประกอบภาพทีละท่าได้ตรง ๆ */
     const cam = camera as THREE.PerspectiveCamera
@@ -785,7 +856,27 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
     cam.fov = mix(ca.fov, cb.fov, t)
     cam.position.set(mix(ca.x, cb.x, t), mix(ca.y, cb.y, t), mix(ca.z, cb.z, t))
     cam.lookAt(mix(ca.lookX, cb.lookX, t), mix(ca.lookY, cb.lookY, t), 0)
+    /* เอียงกล้องรอบแนวที่มอง — ภาพทั้งโลกเอียงตามเข็ม (ชั้นเมฆ/เหรียญ 2D เอียงเท่ากัน: ดู sky) */
+    cam.rotateZ(camRoll(a, b, t) * RAD)
     cam.updateProjectionMatrix()
+
+    /*
+     * จังหวะ 2: ก่อน TEASE จอมีแต่หัวข้อ — ไม่วาดตัว (ยกเว้นเฟรมแรก ๆ ใต้ม่านขาวทึบ ให้ shader คอมไพล์ก่อน ไม่กระตุก)
+     * TEASE: ตัวเล็กพุ่งตามทาง STREAK (พิกัดชั้นเมฆ → จุดบนระนาบ z = 0 ใต้กล้องจริง ตรงกับหาง/กองเมฆทุกสัดส่วนจอ)
+     * พ้นจอแล้วไม่วาดจนถึง CUT (ฟ้าว่าง) · ตั้งแต่ CUT เป็นท่าหลักตามปกติ
+     */
+    o.visible = (pr >= TEASE[0] && pr <= TEASE[1]) || pr >= CUT || (pr === 0 && frames.current < 4)
+    if (pr >= TEASE[0] && pr < CUT) {
+      const s = Math.min(1, (pr - TEASE[0]) / (TEASE[1] - TEASE[0]))
+      const k = Math.max(size.width / 1600, size.height / 900)
+      const px = (size.width - 1600 * k) / 2 + mix(STREAK.from[0], STREAK.to[0], s) * k
+      const py = (size.height - 900 * k) / 2 + mix(STREAK.from[1], STREAK.to[1], s) * k
+      cam.updateMatrixWorld()
+      V_A.set((px / size.width) * 2 - 1, 1 - (py / size.height) * 2, 0.5).unproject(cam).sub(cam.position)
+      o.position.copy(cam.position).addScaledVector(V_A, -cam.position.z / V_A.z)
+      o.scale.setScalar(STREAK.grow)
+      o.quaternion.premultiply(Q_B.setFromAxisAngle(Z_AXIS, STREAK.lean * RAD))
+    }
   })
   return (
     <group ref={g} visible={false}>
@@ -802,27 +893,217 @@ function Rider({ prog }: { prog: React.RefObject<number> }) {
 
 
 
-/* ---------- เส้นความเร็ว / เส้นพื้น ---------- */
+/* ---------- ฟ้า: กองเมฆ หาง เมฆไหล ฝุ่น · เส้นพื้น ---------- */
 
 /**
- * เส้นสองชุดแบบ ref — เส้นตรงขาว ปลายมน วาดใน SVG เต็มจอ (viewBox 1600×900, ไม่รักษาสัดส่วนไม่ได้: ใช้ slice)
- *   speed  เส้นเฉียงข้างหลังตัวละครตอนยังหันข้าง (ฝั่งซ้าย = ทิศที่มา) — จางเมื่อหันหน้า (--speed)
- *   ground เส้นพื้น perspective แผ่ออกจากใต้บอร์ด + เส้นขอบฟ้าใต้ตัว — โผล่เมื่อหันหน้าพุ่งเข้าหา (--ground)
+ * ทุกชั้นวาดใน SVG เต็มจอ viewBox 1600×900 ตัดขอบ (slice) — พิกัดเดียวกับทางพุ่ง STREAK ที่ตัวละคร 3D ใช้ (Rider)
+ *   SkyBack   หลังหัวข้อ/ตัวละคร: หางโปร่งแสงตอนพุ่ง · เมฆไหลผ่านลงล่างหลังตัดภาพ
+ *   SkyFront  หน้าตัวละคร: กองเมฆล่างจอ (ตัวพุ่งออกจากหลังมัน) + ก้อนกระเซ็น/เศษเมฆตรงจุดพุ่ง — หายตอนตัดภาพ
+ *   Ground    เส้นพื้น perspective ใต้บอร์ด (ท่า ACROSS) + ฝุ่นพุ่งเข้ากล้องตอนพุ่ง (ref Duo: เหรียญตามทางแล้วพุ่งเข้ากล้อง)
+ * เมฆแบนสองสีแบบ ref: วงกลมซ้อนสีขาว ทับเงาฟ้าอ่อนที่เลื่อนลงนิด = ขอบล่างสีฟ้า
  */
-/** ก้อนควัน (cx, cy, r) ในพิกัด viewBox 1600×900 — สองกลุ่ม ข้างหลังตัวละครต้นเรื่อง (ฝั่งซ้าย ใต้บอร์ด/หลังตัว) */
-const PUFFS: [number, number, number][] = [
-  [250, 560, 34], [286, 544, 26], [222, 586, 22], [270, 590, 18],
-  [168, 330, 26], [194, 316, 20], [148, 346, 18],
+const CLOUD_SHADE = '#bfdcfa'
+/** ก้อนเมฆหนึ่งก้อน (cx, cy, r) กว้างราว 200 จุดกลาง (0, 0) */
+const CLOUD: [number, number, number][] = [
+  [-64, 16, 34], [-24, -6, 46], [28, -16, 54], [72, 8, 36], [2, 24, 42], [-44, 30, 28], [50, 30, 30],
 ]
+/** เมฆไหลหลังตัดภาพ: x, y ตอนตัดภาพ, ขนาด, ความเร็ว (ก้อนใหญ่ใกล้ = เร็ว) — ref 1.27: ก้อนใหญ่ใต้ตัวซ้ายล่าง + ขอบก้อนบนขวา */
+const DRIFT: [number, number, number, number][] = [
+  [250, 780, 4.2, 1.15],
+  [1280, -40, 2.6, 0.95],
+  [420, -560, 3.2, 1.05],
+  [1360, -960, 2.3, 0.98],
+  [760, -1380, 2.9, 1.12],
+  [1500, 420, 2.2, 0.9],
+  [90, -1700, 2.6, 1],
+]
+/** สายเมฆวน: ช่วงตั้งแต่เหนือจอถึงใต้จอ (viewBox) — ก้อนใหญ่สุดสูงราว 460 จึงพ้นจอทั้งสองฝั่ง */
+const DRIFT_TOP = -700
+const DRIFT_SPAN = 2400
+/** กองเมฆล่างจอ (ref ราว 30% ล่าง ใต้หัวข้อที่อยู่กลางจอ): ยอดแถวหน้าราว y 660 · ตัวละครโผล่พ้นยอดกองตรงทาง STREAK */
+const BANK_TOP = 660
+const BANK = Array.from({ length: 10 }, (_, i) => ({
+  back: [i * 190 + 35, 722 + (i % 3) * 16, 112] as const,
+  front: [i * 190 - 60, 780 + ((i * 7) % 3) * 12, 118] as const,
+  base: [i * 190 - 20, 884 + (i % 2) * 12, 106] as const,
+}))
+/** จุดที่ทางพุ่งผ่านยอดกองเมฆ — ต้นทางของก้อนกระเซ็น */
+const SPLASH_S = (STREAK.from[1] - BANK_TOP) / (STREAK.from[1] - STREAK.to[1])
+/** ก้อนกระเซ็น (ref 0.33–0.9: ก้อนรีป๊อปขึ้น ลอยขึ้น หดเป็นจุด): dx, dy, rx, ry, หมุน, ระยะลอย, หน่วง */
+const SPLASH: [number, number, number, number, number, number, number][] = [
+  [-80, -6, 26, 40, -28, 150, 0.05],
+  [-24, -34, 34, 26, 12, 230, 0],
+  [34, -18, 24, 38, 30, 190, 0.03],
+  [86, 4, 20, 28, -14, 130, 0.08],
+  [-4, 14, 38, 26, 4, 100, 0.02],
+  [-128, 18, 18, 24, -40, 110, 0.1],
+]
+/** เศษเมฆลอยตามทางพุ่ง: ระยะตามทาง, ระยะข้างทาง, รัศมี, หน่วง */
+const BITS: [number, number, number, number][] = [
+  [120, -60, 9, 0.05], [220, 40, 7, 0.1], [320, -20, 8, 0.15], [180, 90, 6, 0.2],
+  [420, 70, 7, 0.12], [80, 120, 8, 0.25], [500, -90, 6, 0.2], [280, -130, 7, 0.3],
+]
+/** ฝุ่น (ก้อนเมฆเล็ก) พุ่งเข้ากล้อง: มุมออกจากใต้ตัว (องศา, 0 = ขวา 90 = ล่าง), เฟส, ความเร็ว */
+const DUST: [number, number, number][] = [
+  [8, 0, 1], [172, 0.35, 0.9], [40, 0.6, 1.1], [140, 0.15, 1], [25, 0.8, 0.85], [155, 0.5, 1.05], [62, 0.28, 0.95], [118, 0.72, 1.1],
+]
+const DUST_VP = [800, 600] as const
+/** ฝุ่นเริ่มตอนปล่อยตัวจากท่าย่อ (สัดส่วนทาง ACROSS→CHARGE) · รอบต่อหนึ่งช่วงทาง */
+const DUST_FROM = 0.4
+const DUST_RATE = 3
 
-function SpeedLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
-  /* ตัวละครต้นเรื่องอยู่ราวหนึ่งในสี่จากซ้าย (START_X) — เส้นอยู่ซ้ายสุด ข้างหลังตัว (ทิศที่พุ่งมา) */
-  const speed: [number, number, number, number][] = [
-    [90, 230, 190, 350],
-    [40, 330, 170, 480],
-    [80, 540, 190, 640],
-    [250, 150, 330, 210],
-  ]
+/**
+ * เหรียญ (ref Duo: เหรียญหมุนพลิกลอยตามทางที่ตัวไป) — เหรียญทองทั่วไป ดาวขาวกลาง รัศมี 40 (viewBox) ที่ขนาด 1
+ * พลิกรอบแกนนอนของมันเอง: หน้าเหรียญย่อแกนตั้งตาม cos มุม · สันเหรียญ (สีเข้ม) โผล่ด้านหนึ่งตาม sin มุม
+ */
+const COIN = { rim: '#f2a900', face: '#ffc93c', edge: '#b97700', r: 40, thick: 9 }
+const STAR = Array.from({ length: 10 }, (_, i) => {
+  const r = i % 2 ? 8 : 19
+  const a = -Math.PI / 2 + (i * Math.PI) / 5
+  return `${i ? 'L' : 'M'}${(r * Math.cos(a)).toFixed(1)} ${(r * Math.sin(a)).toFixed(1)}`
+}).join('') + 'Z'
+/** กลุ่ม 1 — เด้งออกจากกองเมฆหลังตัวพุ่งผ่าน (ref 0.43–1.13): หน่วง (สัดส่วนช่วงกระเซ็น), มุมเบนจากทางพุ่ง (องศา), ระยะ, ขนาด, แกนพลิก (องศา), รอบหมุน */
+const COIN_BURST: [number, number, number, number, number, number][] = [
+  [0.04, -8, 1350, 0.8, 20, 2.5],
+  [0.12, 7, 1250, 0.68, -30, 3],
+  [0.2, -16, 1300, 0.9, 50, 2],
+  [0.28, 11, 1150, 0.62, 0, 3.4],
+  [0.36, -4, 1400, 0.75, -60, 2.2],
+  [0.44, 15, 1100, 0.7, 30, 3],
+  [0.5, -11, 1250, 0.82, 80, 2.6],
+]
+/** ช่วงบินของเหรียญกลุ่ม 1 (สัดส่วนช่วงกระเซ็น) — ความเร็วคงที่แบบ ref */
+const COIN_FLY = 0.45
+/** กลุ่ม 2 — ลอยตามขึ้นมาจากซ้ายล่างหลังตัดภาพ (ref 1.3–2.6) แล้วตามทางพุ่งขึ้นขวา โตเข้าหากล้อง (ref 2.65–3.0):
+ *  x, y เริ่ม (ใต้จอ), y ตอนท่าค้างจบ, ขนาด, แกนพลิก, รอบหมุนทั้งช่วง */
+const COIN_TRAIL: [number, number, number, number, number, number][] = [
+  [300, 1000, 680, 1.3, 15, 2.2],
+  [140, 1060, 790, 1, -35, 2.8],
+  [470, 1120, 880, 0.85, 60, 1.8],
+  [40, 1150, 640, 0.65, -10, 3.2],
+  [250, 1200, 930, 0.55, 40, 2.5],
+]
+/** เหรียญกลุ่ม 2 ลอยขึ้นเข้าที่ภายในช่วงนี้หลังตัดภาพ (ความคืบหน้า) แล้วลอยขึ้นลงเท่านี้ (viewBox) */
+const COIN_IN = 0.15
+const COIN_BOB = 26
+
+function CoinFace() {
+  return (
+    <g data-coin style={{ visibility: 'hidden' }}>
+      <ellipse data-edge rx={COIN.r} ry={COIN.r} fill={COIN.edge} />
+      <g data-face>
+        <circle r={COIN.r} fill={COIN.rim} />
+        <circle r={COIN.r * 0.78} fill={COIN.face} />
+        <path d={STAR} fill="#fff" />
+      </g>
+    </g>
+  )
+}
+
+/** วางเหรียญหนึ่งเหรียญ: ตำแหน่ง ขนาด แกนพลิก มุมพลิก (เรเดียน) */
+function placeCoin(el: SVGGElement, x: number, y: number, size: number, axis: number, turn: number) {
+  const c = Math.cos(turn)
+  const sn = Math.sin(turn)
+  el.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${axis}) scale(${size.toFixed(3)})`)
+  const edge = el.firstElementChild as SVGEllipseElement | null
+  const face = el.lastElementChild as SVGGElement | null
+  edge?.setAttribute('ry', (COIN.r * Math.abs(c) + (COIN.thick * Math.abs(sn)) / 2).toFixed(2))
+  edge?.setAttribute('cy', ((COIN.thick * sn) / 2).toFixed(2))
+  face?.setAttribute('transform', `scale(1 ${(Math.abs(c) < 0.02 ? 0.02 * Math.sign(c || 1) : c).toFixed(3)})`)
+}
+
+function SkyMid({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
+  return (
+    <svg ref={svgRef} {...SVG_PROPS}>
+      <g data-burst>
+        {COIN_BURST.map((_, i) => (
+          <CoinFace key={i} />
+        ))}
+      </g>
+      <g data-tilt>
+        <g data-trail-coins>
+          {COIN_TRAIL.map((_, i) => (
+            <CoinFace key={i} />
+          ))}
+        </g>
+      </g>
+    </svg>
+  )
+}
+
+function CloudPuffs({ shade = CLOUD_SHADE }: { shade?: string }) {
+  return (
+    <>
+      <g fill={shade}>
+        {CLOUD.map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y + 12} r={r} />
+        ))}
+      </g>
+      <g fill="#fff">
+        {CLOUD.map(([x, y, r], i) => (
+          <circle key={i} cx={x} cy={y} r={r} />
+        ))}
+      </g>
+    </>
+  )
+}
+
+const SVG_PROPS = {
+  className: 'pointer-events-none absolute inset-0 h-full w-full',
+  viewBox: '0 0 1600 900',
+  preserveAspectRatio: 'xMidYMid slice',
+  'aria-hidden': true,
+} as const
+
+function SkyBack({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
+  return (
+    <svg ref={svgRef} {...SVG_PROPS}>
+      <g data-tilt>
+        {DRIFT.map(([x, y, s], i) => (
+          <g key={i} data-drift style={{ visibility: 'hidden' }} transform={`translate(${x} ${y}) scale(${s})`}>
+            <CloudPuffs />
+          </g>
+        ))}
+      </g>
+      <line data-trail stroke="#fff" strokeWidth={STREAK.width} strokeLinecap="round" style={{ visibility: 'hidden' }} />
+    </svg>
+  )
+}
+
+function SkyFront({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
+  return (
+    <svg ref={svgRef} {...SVG_PROPS}>
+      <g data-bank>
+        <g fill="#dcecfd">
+          {BANK.map(({ back: [x, y, r] }, i) => (
+            <circle key={i} cx={x} cy={y} r={r} />
+          ))}
+        </g>
+        <g fill="#fff">
+          {BANK.map(({ front: [x, y, r] }, i) => (
+            <circle key={i} cx={x} cy={y} r={r} />
+          ))}
+        </g>
+        <g fill="#9ccbf6">
+          {BANK.map(({ base: [x, y, r] }, i) => (
+            <circle key={i} cx={x} cy={y} r={r} />
+          ))}
+          <rect x={-200} y={900} width={2000} height={300} />
+        </g>
+      </g>
+      <g fill="#fff">
+        {SPLASH.map(([, , rx, ry], i) => (
+          <ellipse key={i} data-blob rx={rx} ry={ry} style={{ visibility: 'hidden' }} />
+        ))}
+        {BITS.map(([, , r], i) => (
+          <circle key={i} data-bit r={r} style={{ visibility: 'hidden' }} />
+        ))}
+      </g>
+    </svg>
+  )
+}
+
+function GroundLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> }) {
   /* จุดหายใต้บอร์ด (800, 640) แผ่ออกไปขอบล่าง */
   const ground: [number, number, number, number][] = [
     [720, 680, 420, 900],
@@ -834,36 +1115,145 @@ function SpeedLines({ svgRef }: { svgRef: React.RefObject<SVGSVGElement | null> 
     [1000, 660, 1300, 760],
   ]
   return (
-    <svg
-      ref={svgRef}
-      className="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox="0 0 1600 900"
-      preserveAspectRatio="xMidYMid slice"
-      aria-hidden
-      fill="none"
-      stroke="#fff"
-      strokeWidth={6}
-      strokeLinecap="round"
-    >
-      <g style={{ opacity: 'var(--speed, 1)' }}>
-        {speed.map(([x1, y1, x2, y2], i) => (
-          <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} pathLength={1} strokeDasharray="1 1" style={{ strokeDashoffset: 'calc(1 - var(--enter, 1))' }} />
-        ))}
-        {/* ควันข้างหลังตอนลอย (ref: ก้อนควันขาวสองกลุ่มหลังตัว) — จางไปพร้อมเส้นความเร็วตอนลงบอร์ด */}
-        <g fill="#fff" stroke="none">
-          {PUFFS.map(([cx, cy, r], i) => (
-            <circle key={i} cx={cx} cy={cy} r={r} style={{ transformBox: 'fill-box', transformOrigin: 'center', transform: 'scale(var(--enter, 1))' }} />
-          ))}
-        </g>
-      </g>
+    <svg ref={svgRef} {...SVG_PROPS} fill="none" stroke="#fff" strokeWidth={6} strokeLinecap="round">
       <g style={{ opacity: 'var(--ground, 0)' }}>
         <line x1={460} y1={645} x2={1140} y2={645} />
         {ground.map(([x1, y1, x2, y2], i) => (
           <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />
         ))}
       </g>
+      <g fill="#fff" stroke="none">
+        {DUST.map((_, i) => (
+          <g key={i} data-dust style={{ visibility: 'hidden' }}>
+            <CloudPuffs />
+          </g>
+        ))}
+      </g>
     </svg>
   )
+}
+
+const show = (el: SVGElement, on: boolean) => {
+  el.style.visibility = on ? 'visible' : 'hidden'
+  return on
+}
+
+/** ชั้นฟ้าทั้งหมดที่ความคืบหน้า p — เขียน DOM ตรงทุกเฟรมเลื่อน ย้อนได้ */
+function sky(p: number, back: SVGSVGElement | null, mid: SVGSVGElement | null, front: SVGSVGElement | null, ground: SVGSVGElement | null) {
+  const [t0, t1] = TEASE
+  const [fx, fy] = STREAK.from
+  const dx = STREAK.to[0] - fx
+  const dy = STREAK.to[1] - fy
+  const len = Math.hypot(dx, dy)
+  const ux = dx / len
+  const uy = dy / len
+  /* มุมเอียงกล้องของตอนนี้ → ชั้นเมฆไหล/เหรียญตามตัวหมุนรอบกลางจอเท่ากัน (ภาพ 3D กับ 2D เอียงไปด้วยกัน) */
+  const ks = getKeys()
+  const [ka, kb, ku] = between(ks, p)
+  const tilt = `rotate(${camRoll(ka, kb, easeSeg(ks, ka, kb, ku).body).toFixed(2)} 800 450)`
+  for (const el of [back, mid]) el?.querySelector('[data-tilt]')?.setAttribute('transform', tilt)
+  if (back) {
+    /* หาง: หัวอยู่ที่ตัว · หางตามขึ้นไปหลังตัวผ่านครึ่งทาง · จางหมดก่อนตัดภาพ */
+    const trail = back.querySelector<SVGLineElement>('[data-trail]')
+    if (trail && show(trail, p > t0 && p < CUT)) {
+      const head = Math.min(1, (p - t0) / (t1 - t0))
+      const tail = Math.min(head, seg(p, [t0 + (t1 - t0) * 0.5, CUT]))
+      trail.setAttribute('x1', (fx + dx * tail).toFixed(1))
+      trail.setAttribute('y1', (fy + dy * tail).toFixed(1))
+      trail.setAttribute('x2', (fx + dx * head).toFixed(1))
+      trail.setAttribute('y2', (fy + dy * head).toFixed(1))
+      trail.style.opacity = (STREAK.trail * (1 - seg(p, [t1, CUT]))).toFixed(3)
+    }
+    /* เมฆไหลลงต่อเนื่อง = กล้องพุ่งขึ้นตามตัว · พ้นใต้จอแล้ววนกลับขึ้นเหนือจอ (นอกจอทั้งสองฝั่ง ไม่เห็นตอนวน) */
+    back.querySelectorAll<SVGGElement>('[data-drift]').forEach((el, i) => {
+      const [x, y, s, v] = DRIFT[i]
+      if (!show(el, p >= CUT)) return
+      const yy = ((((y + RISE * v * (p - CUT) - DRIFT_TOP) % DRIFT_SPAN) + DRIFT_SPAN) % DRIFT_SPAN) + DRIFT_TOP
+      el.setAttribute('transform', `translate(${x} ${yy.toFixed(1)}) scale(${s})`)
+    })
+  }
+  if (front) {
+    const bank = front.querySelector<SVGGElement>('[data-bank]')
+    if (bank) show(bank, p < CUT)
+    /* กระเซ็น: เริ่มตอนตัวพ้นยอดกองเมฆ — ป๊อปเกินแล้วคืน ลอยขึ้น หดเป็นจุด ค้างจนตัดภาพ */
+    const tp = t0 + (t1 - t0) * SPLASH_S
+    const q = (p - tp) / (CUT - tp)
+    const sx = fx + dx * SPLASH_S
+    const sy = fy + dy * SPLASH_S
+    front.querySelectorAll<SVGEllipseElement>('[data-blob]').forEach((el, i) => {
+      const [ox, oy, , , rot, rise, d] = SPLASH[i]
+      const qi = (q - d) / (1 - d)
+      if (!show(el, qi > 0 && p < CUT)) return
+      const pop = backOut(Math.min(1, qi / 0.18)) * (1 - 0.78 * smooth((qi - 0.3) / 0.5))
+      const up = rise * (1 - (1 - Math.min(1, qi)) ** 2)
+      el.setAttribute('transform', `translate(${(sx + ox).toFixed(1)} ${(sy + oy - up).toFixed(1)}) rotate(${rot}) scale(${pop.toFixed(3)})`)
+    })
+    front.querySelectorAll<SVGCircleElement>('[data-bit]').forEach((el, i) => {
+      const [along, side, , d] = BITS[i]
+      const qi = (q - d) / (1 - d)
+      if (!show(el, qi > 0 && p < CUT)) return
+      const e = 1 - (1 - Math.min(1, qi)) ** 2
+      el.setAttribute('cx', (sx + ux * along * e - uy * side * e).toFixed(1))
+      el.setAttribute('cy', (sy + uy * along * e + ux * side * e).toFixed(1))
+    })
+  }
+  if (mid) {
+    /* เหรียญกลุ่ม 1: ออกจากจุดกระเซ็นทีละเหรียญ บินตรงขึ้นขวาความเร็วคงที่ หมุนพลิก · หายตอนตัดภาพ */
+    const tp = t0 + (t1 - t0) * SPLASH_S
+    const q = (p - tp) / (CUT - tp)
+    const sx = fx + dx * SPLASH_S
+    const sy = fy + dy * SPLASH_S
+    const burst = mid.querySelector('[data-burst]')?.children
+    if (burst)
+      for (let i = 0; i < burst.length; i++) {
+        const el = burst[i] as SVGGElement
+        const [d, off, dist, size, axis, spins] = COIN_BURST[i]
+        const qi = (q - d) / COIN_FLY
+        if (!show(el, qi > 0 && qi < 1 && p < CUT)) continue
+        const a = Math.atan2(uy, ux) + off * RAD
+        placeCoin(el, sx + Math.cos(a) * dist * qi, sy + Math.sin(a) * dist * qi, size * Math.min(1, qi / 0.08), axis, qi * spins * Math.PI * 2)
+      }
+    /* เหรียญกลุ่ม 2: ลอยขึ้นจากใต้จอเข้าที่ใต้ซ้ายของตัว แล้วลอยตามขึ้นลงเบา ๆ หมุนพลิกต่อเนื่องจนจบ */
+    const rise = Math.min(1, Math.max(0, (p - CUT) / COIN_IN))
+    const trail = mid.querySelector('[data-trail-coins]')?.children
+    if (trail)
+      for (let i = 0; i < trail.length; i++) {
+        const el = trail[i] as SVGGElement
+        if (!show(el, p >= CUT)) continue
+        const [x, y0, y1, size, axis, spins] = COIN_TRAIL[i]
+        const t = p - CUT
+        const y = y0 + (y1 - y0) * (1 - (1 - rise) * (1 - rise)) + Math.sin(t * 14 + i * 1.7) * COIN_BOB * rise
+        placeCoin(el, x, y, size, axis, t * spins * Math.PI * 4)
+      }
+  }
+  if (ground) {
+    /* ฝุ่น: ออกจากใต้ตัว พุ่งออกขอบจอพร้อมโตขึ้น (เข้าหากล้อง) วนต่อไปจนจบเรื่อง */
+    const u = runUp(getKeys(), p) - DUST_FROM
+    const env = smooth(u / 0.1)
+    ground.querySelectorAll<SVGGElement>('[data-dust]').forEach((el, i) => {
+      if (!show(el, u > 0)) return
+      const [deg, ph, v] = DUST[i]
+      const k = (((ph + u * DUST_RATE * v) % 1) + 1) % 1
+      const k2 = k * k
+      const a = deg * RAD
+      const d = 60 + 1000 * k2
+      const x = DUST_VP[0] + Math.cos(a) * d
+      const y = DUST_VP[1] + Math.sin(a) * d
+      el.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(0.06 + 1.1 * k2).toFixed(3)})`)
+      el.style.opacity = (env * smooth(k / 0.12) * (1 - smooth((k - 0.7) / 0.3))).toFixed(3)
+    })
+  }
+}
+
+/** มุมเอียงกล้อง (องศา) ระหว่างสองท่า */
+function camRoll(a: Key, b: Key, t: number) {
+  return mix(a.cam.roll ?? 0, b.cam.roll ?? 0, t)
+}
+
+/** ป๊อปเกินนิดแล้วคืน (easeOutBack) */
+function backOut(x: number) {
+  const c = 1.7
+  return 1 + (c + 1) * (x - 1) ** 3 + c * (x - 1) ** 2
 }
 
 /** smoothstep ของ p ในช่วง [a, b] */

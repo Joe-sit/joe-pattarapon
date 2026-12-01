@@ -17,7 +17,8 @@
  * กด "คัดลอกโค้ด" แล้ววางทับ BASE_KEYS ข้างล่างเมื่อพอใจ · production อ่าน BASE_KEYS อย่างเดียว
  */
 export type Foot = { z: number; y: number }
-export type Cam = { x: number; y: number; z: number; fov: number; lookX: number; lookY: number }
+/** roll = เอียงกล้องรอบแนวที่มอง (องศา, บวก = ภาพเอียงตามเข็ม) — มุมเอียงแบบ ref Duo ชั้นเมฆ/เหรียญ 2D เอียงตาม */
+export type Cam = { x: number; y: number; z: number; fov: number; lookX: number; lookY: number; roll?: number }
 export type Vec3 = [number, number, number]
 export type Key = {
   name: string
@@ -53,85 +54,37 @@ export type Key = {
  * ollie→กลางจอ · across ถึง end อยู่กลางจอพอดี (วัดจุดกลางพิกเซลตัวละครที่ 1920×950: 714→769→798→895→919→962)
  */
 export const BASE_KEYS: Key[] = [
-  /* ref 1.00 · ลอยเอนหลัง กำปั้นหลังชูขึ้นซ้ายบน บอร์ดหงายหน้าแผ่นขึ้น (ไม่คว่ำ) ใต้เท้า เชิดหัวขวาบนแบบ ollie */
+  /* ref Duo 0.27–0.37 · พุ่งผ่านตัวเล็กตอนเปิด (ตำแหน่ง/ขนาด/เอียงตามทาง: SkateStory STREAK) — ท่าเดียวกับ DASH หันข้างกว่า */
   {
-    name: 'ollie', at: 0, hold: 0.14, hero: 1,
-    x: -1.6, y: -0.7, grow: 1.15, yaw: 40, pitch: -15, roll: 45,
-    fold: 0, lean: 0, headPitch: 0, headYaw: 0.2, eyes: 1,
-    front: { z: 0, y: 0 }, back: { z: 0, y: 0 }, spread: 0,
-    board: [0, 140, 0],
-    arm: { aimX: 0.5, aimY: -1, aimZ: 0.3, mugShZ: -3, mugShX: -0.3, mugElX: 0.3 },
+    name: 'streak', at: 0, hold: 0.36, hero: 0,
+    x: -1.5, y: -0.15, grow: 1, yaw: 70, pitch: -8, roll: 0,
+    fold: 6, lean: 0, headPitch: -20, headYaw: 0.1, eyes: 1,
+    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
+    board: [0, 110, -10],
+    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
     cam: { x: -0.4, y: 0.9, z: 7, fov: 30, lookX: -0.4, lookY: 0 },
   },
-  /* ref 3.17 · บอร์ดกลับใต้เท้าใน 2 เฟรม หน้า 3/4 ไปขวา กำปั้นยังชู มือหน้าเริ่มคว้าบอร์ด */
+  /* ref Duo 1.27 → · หลังตัดภาพ: ท่ากำลังพุ่ง กล้องเอียง (dutch) ใกล้ เน้นหน้า (Joe: focus skew เน้นที่หน้า)
+   ตัวพุ่งไปทางขวาบนของภาพ (กล้องเอียง 25° + ตัวเอน 10°) หน้าใหญ่ขวากลางใต้หัวข้อ หัน 3/4 เข้ากล้อง ตามองทางที่ไป
+   แขนแนบตัวไปข้างหลังแบบปีกหุบ (ศอกเหยียด: ข้อศอกทั้งสองแขนตั้งศูนย์ทับค่า hero ที่งอถือแก้ว) ขาเหยียดลากหลังพ้นขอบภาพ */
   {
-    name: 'land', at: 0.17, hold: 0, hero: 0,
-    x: -1.63, y: -0.4, grow: 1.15, yaw: 45, pitch: 0, roll: 0,
-    fold: 12, lean: 0, headPitch: 0, headYaw: -0.4, eyes: 0.3,
-    front: { z: 0.6, y: -1.75 }, back: { z: -0.6, y: -1.75 }, spread: 0,
-    board: [0, 125, 0],
-    arm: { aimX: 0.5, aimY: -1, aimZ: 0.4, mugShZ: -2.7, mugShX: -0.3, mugElX: 0.3 },
-    cam: { x: -0.4, y: 0.9, z: 7, fov: 30, lookX: -0.4, lookY: 0 },
+    name: 'dash', at: 0.51, hold: 0, hero: 0,
+    x: 0, y: 0, grow: 1, yaw: 20, pitch: 15, roll: -10,
+    fold: 6, lean: 0, headPitch: -10, headYaw: 0.1, eyes: 1,
+    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
+    board: [0, 160, -10],
+    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.42, y: 0.85, z: 2.6, fov: 40, lookX: 0.12, lookY: 0.52, roll: 25 },
   },
-  /* ref 3.27 · ย่อเข่าสูง หันเข้ากล้อง บอร์ดเฉียงหัวลงขวาล่าง มือจับขอบหัวบอร์ด */
-  {
-    name: 'turn', at: 0.24, hold: 0, hero: 0,
-    x: -1.47, y: -0.35, grow: 1.3, yaw: 35, pitch: 8, roll: 0,
-    fold: 25, lean: 0, headPitch: -10, headYaw: -0.35, eyes: 0.2,
-    front: { z: 0.5, y: -1.45 }, back: { z: -0.4, y: -1.25 }, spread: 0,
-    board: [0, 110, 15],
-    arm: { aimX: 0.5, aimY: -1, aimZ: 0.5, mugShZ: -2.7, mugShX: -0.3, mugElX: 0.3 },
-    cam: { x: -0.4, y: 0.7, z: 6.8, fov: 30, lookX: -0.4, lookY: 0 },
-  },
-  /* ref 3.50 · หน้าเกือบตรง ตัวใหญ่ขึ้น บอร์ดเฉียงลงขวาล่างชันขึ้น ยังจับบอร์ด */
-  {
-    name: 'front', at: 0.34, hold: 0, hero: 0,
-    x: -1.22, y: -0.4, grow: 1.45, yaw: 15, pitch: 5, roll: 0,
-    fold: 25, lean: 0, headPitch: -15, headYaw: -0.15, eyes: 0,
-    front: { z: 0.5, y: -1.5 }, back: { z: -0.4, y: -1.25 }, spread: 0,
-    board: [0, 120, 22],
-    arm: { aimX: 0.4, aimY: -1, aimZ: 0.6, mugShZ: -3.1, mugShX: -0.2, mugElX: 0.2 },
-    cam: { x: -0.3, y: 0.5, z: 6.5, fov: 32, lookX: -0.3, lookY: 0 },
-  },
-  /* ref 3.63 · ปล่อยมือ แขนกางออก บอร์ดเฉียงตื้นลง */
-  {
-    name: 'release', at: 0.44, hold: 0, hero: 0,
-    x: -1.03, y: -0.5, grow: 1.3, yaw: 8, pitch: 0, roll: 0,
-    fold: 20, lean: 0, headPitch: -10, headYaw: 0, eyes: 0,
-    front: { z: 0.45, y: -1.5 }, back: { z: -0.4, y: -1.4 }, spread: 0,
-    board: [0, 150, 10],
-    arm: { aimX: 1, aimY: -0.7, aimZ: 0.2, mugShZ: -1.6, mugShX: -0.2, mugElX: 0 },
-    cam: { x: -0.2, y: 0.3, z: 6.2, fov: 34, lookX: -0.2, lookY: -0.1 },
-  },
-  /* ref 3.80 · หน้าตรง บอร์ดขวางจอ ขาขนานกว้างเท่าสะโพก แขนกางทรงตัว (เส้นพื้นโผล่) */
-  {
-    name: 'across', at: 0.54, hold: 0, hero: 0,
-    x: -0.6, y: -0.45, grow: 1.15, yaw: 0, pitch: 0, roll: 0,
-    fold: 15, lean: 0, headPitch: -8, headYaw: 0, eyes: 0,
-    front: { z: 0.05, y: -1.5 }, back: { z: -0.05, y: -1.5 }, spread: 0,
-    board: [0, 180, 0],
-    arm: { aimX: 1, aimY: -0.4, aimZ: 0.3, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
-    cam: { x: 0, y: 0.1, z: 6, fov: 36, lookX: 0, lookY: -0.25 },
-  },
-  /* ref 4.13 · พุ่งเข้ากล้อง เท้าหน้ายื่น บอร์ดหัวชี้กล้อง กล้องต่ำใกล้ · ตัวกลางจอพอดี (กล้อง x 0, ตัว x −0.5 ชดเชยจุดศูนย์ของโมเดล — วัดกับเส้นกลางจอ) */
-  {
-    name: 'charge', at: 0.74, hold: 0, hero: 0,
-    x: -0.5, y: -0.3, grow: 0.95, yaw: 0, pitch: 0, roll: 0,
-    fold: 20, lean: 0, headPitch: -15, headYaw: 0, eyes: 0,
-    front: { z: 0.9, y: -1.6 }, back: { z: -0.5, y: -1.55 }, spread: 0,
-    board: [0, 90, 0],
-    arm: { aimX: 1, aimY: -0.3, aimZ: 0.2, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
-    cam: { x: 0, y: -1.4, z: 2.4, fov: 62, lookX: 0, lookY: -0.15 },
-  },
-  /* ท่าเดียวกับ charge ใกล้ขึ้นช้า ๆ จนจบช่วงตรึง */
+  /* พุ่งต่อจนจบช่วงตรึง — กล้องดันเข้าช้า ๆ เอียงเพิ่มนิด ตัวไหลขึ้นขวานิด (เมฆ/เหรียญไหลผ่านบอกความเร็ว) */
   {
     name: 'end', at: 1, hold: 0, hero: 0,
-    x: -0.5, y: -0.3, grow: 1, yaw: 0, pitch: 0, roll: 0,
-    fold: 20, lean: 0, headPitch: -15, headYaw: 0, eyes: 0,
-    front: { z: 0.9, y: -1.6 }, back: { z: -0.5, y: -1.55 }, spread: 0,
-    board: [0, 90, 0],
-    arm: { aimX: 1, aimY: -0.3, aimZ: 0.2, mugShZ: -1.5, mugShX: 0, mugElX: 0 },
-    cam: { x: 0, y: -1.4, z: 2.4, fov: 62, lookX: 0, lookY: -0.15 },
+    x: 0.12, y: 0.08, grow: 1, yaw: 20, pitch: 15, roll: -13,
+    fold: 6, lean: 0, headPitch: -10, headYaw: 0.1, eyes: 1,
+    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
+    board: [0, 160, -10],
+    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.54, y: 0.85, z: 2.35, fov: 40, lookX: 0.24, lookY: 0.57, roll: 28 },
   },
 ]
 
@@ -239,6 +192,38 @@ const PATCHES: { rev: number; apply: (ks: Key[]) => void }[] = [
     apply: (ks) => {
       const X: Record<string, number> = { land: -1.63, turn: -1.47, front: -1.22, release: -1.03, across: -0.6 }
       for (const k of ks) if (k.name in X) k.x = X[k.name]
+    },
+  },
+  {
+    /* เปิดตัวแบบ Duo (SkateStory: TEASE/CUT) — ค้างท่าเปิดนานขึ้นให้เมฆไหลผ่านหลังตัดภาพ ท่าถัดไปเลื่อนตาม */
+    rev: 8,
+    apply: (ks) => {
+      const T: Record<string, number> = { land: 0.2, turn: 0.26 }
+      for (const k of ks) {
+        if (k.name === 'ollie') k.hold = 0.17
+        if (k.name in T) k.at = T[k.name]
+      }
+    },
+  },
+  {
+    /* เปิดตัวตามคลิป Duo: ท่าใหม่ streak / hover / spread ก่อน ollie + ช่วงตรึงยาวขึ้น (SECTION_VH) ทุกท่าเลื่อนเวลา — แทนทั้งชุด */
+    rev: 9,
+    apply: (ks) => {
+      ks.splice(0, ks.length, ...clone(BASE_KEYS))
+    },
+  },
+  {
+    /* Joe: ไม่เอาท่าสเกตแล้ว ทำท่ากำลังพุ่งก่อน ยังไม่ต่อเรื่อง — ชุดท่าเหลือ streak / dash / end แทนทั้งชุด */
+    rev: 10,
+    apply: (ks) => {
+      ks.splice(0, ks.length, ...clone(BASE_KEYS))
+    },
+  },
+  {
+    /* Joe: กล้อง focus skew เน้นที่หน้า — ท่า dash/end ใช้กล้องเอียงใกล้ (cam.roll) แทนทั้งชุด */
+    rev: 11,
+    apply: (ks) => {
+      ks.splice(0, ks.length, ...clone(BASE_KEYS))
     },
   },
 ]

@@ -4386,11 +4386,23 @@ export function Mascot({
 
       /** สีหน้าจากแบบ Figma (Joe Space 1576:3863) — วาดแทนตา/คิ้ว/ปากปกติ ตำแหน่งชุดเดียวกับหน้าใน hero */
       const figma = face.group.userData.faceStyle === 'figma'
+      /* shut (0..1, ไม่ส่ง = 0): หลับตายิ้ม — ครึ่งแรกตาขาวยุบลงหาฐาน · เกินครึ่งวาดเป็นเส้นโค้ง "^" แทนตา (ท่าเตรียมพุ่งของ skate) */
+      const shut = fp.shut ?? 0
       for (const side of figma ? [] : [-1, 1]) {
         const cx = X(side * gap)
         const cy = Y(baseY)
         const rx = eyeR * sx
-        const ry = eyeR * sy * k
+        const ry = eyeR * sy * k * Math.max(0.12, 1 - 2 * shut)
+        if (shut > 0.5) {
+          ctx.save()
+          ctx.beginPath()
+          ctx.ellipse(cx, cy, rx * 0.85, eyeR * sy * 0.6, 0, Math.PI * 1.1, Math.PI * 1.9, false)
+          ctx.lineWidth = eyeR * sx * 0.3
+          ctx.lineCap = 'round'
+          ctx.strokeStyle = '#262424'
+          ctx.stroke()
+          ctx.restore()
+        } else {
         // ตาขาว: ครึ่งวงกลม (วงรีตามสัดส่วนพิกเซล) ฐานแบนที่ cy — กระพริบ = ry ยุบลงหาฐาน
         ctx.save()
         ctx.beginPath()
@@ -4405,6 +4417,7 @@ export function Mascot({
         ctx.fillStyle = '#262424'
         ctx.fill()
         ctx.restore()
+        }
         // คิ้ว: ส่วนโค้งด้านบน หนา ~0.22 ของรัศมี เอียงเข้าหาหางตา
         ctx.save()
         ctx.translate(cx, Y(browY))
