@@ -18,7 +18,8 @@
  */
 export type Foot = { z: number; y: number }
 /** roll = เอียงกล้องรอบแนวที่มอง (องศา, บวก = ภาพเอียงตามเข็ม) — มุมเอียงแบบ ref Duo ชั้นเมฆ/เหรียญ 2D เอียงตาม */
-export type Cam = { x: number; y: number; z: number; fov: number; lookX: number; lookY: number; roll?: number }
+/** onHead 1 = x/y/z และจุดเล็งเป็นระยะจากหัวของท่า POSE (SkateStory HEAD_ANCHOR) แทนพิกัดโลก */
+export type Cam = { x: number; y: number; z: number; fov: number; lookX: number; lookY: number; roll?: number; onHead?: number }
 export type Vec3 = [number, number, number]
 export type Key = {
   name: string
@@ -54,37 +55,35 @@ export type Key = {
  * ollie→กลางจอ · across ถึง end อยู่กลางจอพอดี (วัดจุดกลางพิกเซลตัวละครที่ 1920×950: 714→769→798→895→919→962)
  */
 export const BASE_KEYS: Key[] = [
-  /* ref Duo 0.27–0.37 · พุ่งผ่านตัวเล็กตอนเปิด (ตำแหน่ง/ขนาด/เอียงตามทาง: SkateStory STREAK) — ท่าเดียวกับ DASH หันข้างกว่า */
+  /* ก่อนลอยขึ้น: ท่าเดียวกับ POSE จมอยู่ใต้เมฆหน้าพ้นขอบล่าง (ช่วงหัวข้อ — ยังไม่เห็นตัว) */
   {
-    name: 'streak', at: 0, hold: 0.36, hero: 0,
-    x: -1.5, y: -0.15, grow: 1, yaw: 70, pitch: -8, roll: 0,
-    fold: 6, lean: 0, headPitch: -20, headYaw: 0.1, eyes: 1,
-    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
-    board: [0, 110, -10],
-    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: -0.4, y: 0.9, z: 7, fov: 30, lookX: -0.4, lookY: 0 },
+    name: 'below', at: 0, hold: 0.22, hero: 0,
+    x: 0, y: -1.9, grow: 1, yaw: -35, pitch: -10, roll: 0,
+    fold: 0, lean: 0, headPitch: -12, headYaw: -0.2, eyes: -1,
+    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
+    board: [0, 150, 0],
+    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.1, y: -0.35, z: 1.6, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
   },
-  /* ref Duo 1.27 → · หลังตัดภาพ: ท่ากำลังพุ่ง กล้องเอียง (dutch) ใกล้ เน้นหน้า (Joe: focus skew เน้นที่หน้า)
-   ตัวพุ่งไปทางขวาบนของภาพ (กล้องเอียง 25° + ตัวเอน 10°) หน้าใหญ่ขวากลางใต้หัวข้อ หัน 3/4 เข้ากล้อง ตามองทางที่ไป
-   แขนแนบตัวไปข้างหลังแบบปีกหุบ (ศอกเหยียด: ข้อศอกทั้งสองแขนตั้งศูนย์ทับค่า hero ที่งอถือแก้ว) ขาเหยียดลากหลังพ้นขอบภาพ */
+  /* ref โปสเตอร์ promex: main object big and bold — ตัวใหญ่ขวา มุมกล้องต่ำ เงยหน้ามองขึ้นซ้าย (ทางหัวข้อ/เหรียญ) หัวล้นขอบขวา ตัวจมเมฆ */
   {
-    name: 'dash', at: 0.51, hold: 0, hero: 0,
-    x: 0, y: 0, grow: 1, yaw: 20, pitch: 15, roll: -10,
-    fold: 6, lean: 0, headPitch: -10, headYaw: 0.1, eyes: 1,
-    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
-    board: [0, 160, -10],
-    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: 0.42, y: 0.85, z: 2.6, fov: 40, lookX: 0.12, lookY: 0.52, roll: 25 },
+    name: 'pose', at: 0.55, hold: 0, hero: 0,
+    x: 0, y: -0.9, grow: 1, yaw: -35, pitch: -10, roll: 0,
+    fold: 0, lean: 0, headPitch: -12, headYaw: -0.2, eyes: -1,
+    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
+    board: [0, 150, 0],
+    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.1, y: -0.35, z: 1.6, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
   },
-  /* พุ่งต่อจนจบช่วงตรึง — กล้องดันเข้าช้า ๆ เอียงเพิ่มนิด ตัวไหลขึ้นขวานิด (เมฆ/เหรียญไหลผ่านบอกความเร็ว) */
+  /* ค้างองค์ประกอบจนจบช่วงตรึง — กล้องดันเข้านิด หันหน้าตามนิด (ภาพไม่นิ่งตาย) */
   {
     name: 'end', at: 1, hold: 0, hero: 0,
-    x: 0.12, y: 0.08, grow: 1, yaw: 20, pitch: 15, roll: -13,
-    fold: 6, lean: 0, headPitch: -10, headYaw: 0.1, eyes: 1,
-    front: { z: -0.25, y: -2.2 }, back: { z: -0.75, y: -2.08 }, spread: 0.08,
-    board: [0, 160, -10],
-    arm: { aimX: 0.2, aimY: -0.95, aimZ: -0.3, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.5, mugShY: 0, mugShZ: -0.15, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: 0.54, y: 0.85, z: 2.35, fov: 40, lookX: 0.24, lookY: 0.57, roll: 28 },
+    x: 0, y: -0.85, grow: 1, yaw: -35, pitch: -10, roll: 0,
+    fold: 0, lean: 0, headPitch: -12, headYaw: -0.26, eyes: -1,
+    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
+    board: [0, 150, 0],
+    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.1, y: -0.35, z: 1.56, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
   },
 ]
 
@@ -226,11 +225,42 @@ const PATCHES: { rev: number; apply: (ks: Key[]) => void }[] = [
       ks.splice(0, ks.length, ...clone(BASE_KEYS))
     },
   },
+  {
+    /* Joe: What I do เปลี่ยนเป็นองค์ประกอบโปสเตอร์ (ref promex) — ท่า below / pose / end แทนทั้งชุด */
+    rev: 12,
+    apply: (ks) => {
+      ks.splice(0, ks.length, ...clone(BASE_KEYS))
+    },
+  },
+  {
+    /* Joe: ต้องเน้นหัว — กล้องวางเทียบหัว (cam.onHead) หัวใหญ่กลางขวา แทนทั้งชุด */
+    rev: 13,
+    apply: (ks) => {
+      ks.splice(0, ks.length, ...clone(BASE_KEYS))
+    },
+  },
 ]
+
+/**
+ * ลายเซ็นของ BASE_KEYS ในไฟล์ — ไฟล์เปลี่ยนเมื่อไร ชุดท่าที่เก็บในเบราว์เซอร์ถูกแทนด้วยของไฟล์ทันที
+ * (เดิมพึ่ง PATCHES อย่างเดียว: แก้ไฟล์โดยไม่เพิ่ม rev แล้วจอ dev ค้างค่าเก่า ไม่ตรงกับไฟล์) · แก้สดใน timeline ยังอยู่จนกว่าไฟล์จะเปลี่ยน
+ */
+const BASE_SIG = (() => {
+  const t = JSON.stringify(BASE_KEYS)
+  let h = 5381
+  for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0
+  return String(h >>> 0)
+})()
 
 function load(): Key[] {
   if (!import.meta.env.DEV) return BASE_KEYS
   try {
+    if (localStorage.getItem(`${LS}.base`) !== BASE_SIG) {
+      localStorage.setItem(`${LS}.base`, BASE_SIG)
+      localStorage.setItem(LS, JSON.stringify(BASE_KEYS))
+      localStorage.setItem(`${LS}.rev`, String(PATCHES.length ? PATCHES[PATCHES.length - 1].rev : 0))
+      return clone(BASE_KEYS)
+    }
     const raw = localStorage.getItem(LS)
     if (raw) {
       const ks = JSON.parse(raw) as Key[]
