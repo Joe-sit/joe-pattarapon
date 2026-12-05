@@ -881,13 +881,91 @@ const SKY_CLAY_BOT = new THREE.Color(CLAY_BG_BOT)
  */
 const RES = new THREE.Vector2()
 /**
- * รอยเมาส์บนฟ้าพิกเซล (ref Joe 2026-12-05: interaction ที่ sky bg แบบ 1 + 2)
- * จุดรอย = ตำแหน่งเมาส์ย้อนหลัง (พิกัดจอ ใหม่สุดก่อน) เก็บเมื่อเมาส์ขยับเกิน WAKE_STEP px · อายุ WAKE_LIFE วินาที
- * ช่องที่ 0 ของยูนิฟอร์มคือ "หัว" = เมาส์ตอนนี้ ที่เหลือคือรอยที่จางตามอายุ
+ * รอยเมาส์บนฟ้าพิกเซล = ก้อน blob ช่องพิกเซลหยาบ (ref Joe 2026-12-05: interaction ที่ sky bg แบบ 1 + 2
+ * แล้ว "cursor blob ตามเมาส์ยังไม่เลิศ" — ของเดิมเป็นเม็ด dither จาง ๆ อ่านเป็นคราบ ไม่เป็นก้อน)
+ *
+ * สนามค่าบนตารางหยาบ (ช่องละ WAKE_CELL px CSS) อยู่บน CPU: ทุกเฟรมจางลง แล้วประทับวงนุ่มตามเส้นทางเมาส์
+ * เป็นช่วง ๆ จากตำแหน่งก่อนหน้า (เมาส์เร็วก็ไม่ขาดเป็นจุด) · วงโตตามความเร็ว นิ่งแล้วเหลือก้อนเล็กใต้เมาส์
+ * เชดเดอร์ตัดค่าเป็นสามขั้น วงที่ซ้อนกันจึงหลอมเป็นก้อนเดียวขอบขั้นบันได · แต่ละช่องมีขอบไฟ (ช่องว่าง
+ * หนึ่งช่องฟ้า) แบบจุด LED · อายุกับขอบของแต่ละช่องสุ่มต่างกัน ปลายรอยจึงแตกเป็นเม็ดแล้วหาย ไม่จางพร้อมกันทั้งก้อน
  */
-const WAKE_N = 12
-const WAKE_STEP = 10
-const WAKE_LIFE = 0.85
+const WAKE_CELL = 12
+const WAKE_LIFE = 0.9
+
+/** สนามรอยเมาส์ (ดู WAKE_CELL) — ส่งขึ้นการ์ดจอเป็นเท็กซ์เจอร์ R8 ขนาดเท่าตาราง (หลักร้อยช่องต่อด้าน) */
+function makeWake() {
+  const s = { w: 0, h: 0, f: null, r: null, n: null, px: null, tex: null, lx: 0, ly: 0, has: false, spd: 0, live: false }
+  const size = (cw, ch) => {
+    const w = Math.max(1, Math.ceil(cw / WAKE_CELL))
+    const h = Math.max(1, Math.ceil(ch / WAKE_CELL))
+    if (s.tex && w === s.w && h === s.h) return
+    s.w = w
+    s.h = h
+    s.f = new Float32Array(w * h)
+    /* ต่อช่อง: อัตราจาง (อายุ 0.6–1.4 เท่า) · ขอบเหลื่อม (±) — สุ่มครั้งเดียว ลายแตกของรอยจึงนิ่ง ไม่กะพริบ */
+    s.r = new Float32Array(w * h)
+    s.n = new Float32Array(w * h)
+    for (let i = 0; i < w * h; i++) {
+      s.r[i] = 1 / (WAKE_LIFE * (0.6 + 0.8 * Math.random()))
+      s.n[i] = Math.random() - 0.5
+    }
+    s.px = new Uint8Array(w * h)
+    s.tex?.dispose()
+    s.tex = new THREE.DataTexture(s.px, w, h, THREE.RedFormat, THREE.UnsignedByteType)
+    s.tex.magFilter = THREE.NearestFilter
+    s.tex.minFilter = THREE.NearestFilter
+    s.tex.needsUpdate = true
+  }
+  const stamp = (x, y, R) => {
+    const c = WAKE_CELL
+    const i0 = Math.max(0, Math.floor((x - R) / c))
+    const i1 = Math.min(s.w - 1, Math.floor((x + R) / c))
+    const j0 = Math.max(0, Math.floor((y - R) / c))
+    const j1 = Math.min(s.h - 1, Math.floor((y + R) / c))
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const dx = (i + 0.5) * c - x
+        const dy = (j + 0.5) * c - y
+        const d2 = (dx * dx + dy * dy) / (R * R)
+        if (d2 >= 1.3) continue
+        const k = j * s.w + i
+        const v = Math.min(1, 1 - d2 + s.n[k] * 0.35)
+        if (v > s.f[k]) s.f[k] = v
+      }
+    }
+  }
+  /** x = null: เมาส์ไม่อยู่ในหน้าต่าง (ไม่ประทับ รอยเดิมจางต่อ) · พิกัดเป็น px CSS จากมุมซ้ายบนของแคนวาส */
+  s.step = (cw, ch, x, y, R0, dt) => {
+    size(cw, ch)
+    if (!s.live && x === null) return
+    const f = s.f
+    for (let k = 0; k < f.length; k++) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt * s.r[k])
+    if (x !== null) {
+      if (!s.has) {
+        s.lx = x
+        s.ly = y
+        s.has = true
+      }
+      const len = Math.hypot(x - s.lx, y - s.ly)
+      s.spd = damp(s.spd, Math.min(1, len / Math.max(dt, 1e-3) / 1400), 0.08, dt)
+      const R = R0 * (0.45 + 0.55 * s.spd)
+      const n = Math.max(1, Math.ceil(len / (WAKE_CELL * 0.5)))
+      for (let k = 1; k <= n; k++) stamp(s.lx + ((x - s.lx) * k) / n, s.ly + ((y - s.ly) * k) / n, R)
+      s.lx = x
+      s.ly = y
+    } else s.has = false
+    let any = false
+    for (let k = 0; k < f.length; k++) {
+      s.px[k] = f[k] * 255
+      if (f[k] > 0) any = true
+    }
+    s.tex.needsUpdate = true
+    s.live = any || x !== null
+  }
+  s.dispose = () => s.tex?.dispose()
+  size(1, 1)
+  return s
+}
 
 /**
  * สี rim ของโหมดเวกเตอร์ — ฟ้าเย็นจากท้องฟ้า (ไฟหลักอุ่นจากซ้ายหน้า rim อยู่ฝั่งตรงข้ามเป็นไฟเย็น)
@@ -940,8 +1018,10 @@ function Backdrop({ clay, clip = false, vec = false }) {
       uDither: { value: 1 },
       uStars: { value: 0.975 },
       uClock: { value: 0 },
-      /* รอยเมาส์: จุด (x, y พิกเซลบัฟเฟอร์, ชีวิต 0..1) · รัศมีหัว (px บัฟเฟอร์) · ความแรง · parallax (เมาส์กรองนุ่ม −1..1) */
-      uTrail: { value: Array.from({ length: WAKE_N }, () => new THREE.Vector3()) },
+      /* รอยเมาส์: สนามบนตารางหยาบ (ดู makeWake) + ขนาดตาราง · หัว = เมาส์ตอนนี้ (x, y px CSS, ความสว่าง) · ความแรง · parallax */
+      uTrailTex: { value: null },
+      uTrailN: { value: new THREE.Vector2(1, 1) },
+      uHead: { value: new THREE.Vector3() },
       uWakeR: { value: 80 },
       uWake: { value: 1 },
       uPar: { value: new THREE.Vector2() },
@@ -960,7 +1040,8 @@ function Backdrop({ clay, clip = false, vec = false }) {
   const DIST = 60
   /** เมาส์ล่าสุด (พิกัดจอ) อยู่ในหน้าต่างไหม และความสว่างของหัวรอยที่กรองแล้ว — ฟังที่ window (เหตุผลเดียวกับ heroPointer) */
   const ptr = useRef({ x: -1e4, y: -1e4, in: false, on: 0 })
-  const trail = useRef([])
+  const wake = useMemo(() => makeWake(), [])
+  useEffect(() => () => wake.dispose(), [wake])
   useEffect(() => {
     const unhold = holdHeroPointer()
     const mv = (e) => {
@@ -1044,29 +1125,19 @@ function Backdrop({ clay, clip = false, vec = false }) {
     u.uCssH.value = Math.max(1, gl.domElement.clientHeight)
     /* ── รอยเมาส์ + parallax (โหมดเวกเตอร์เท่านั้น) ── */
     if (vec) {
-      const now = clock.elapsedTime
       const pt = ptr.current
-      const tr = trail.current
       // หัวสว่างเมื่อเมาส์อยู่ในหน้าต่าง ค่อย ๆ หรี่ตอนออก (ไม่ดับวับ)
       const dt = Math.min(0.1, delta)
       pt.on = damp(pt.on, pt.in ? 1 : 0, 0.12, dt)
-      if (pt.in && (!tr.length || Math.hypot(pt.x - tr[0].x, pt.y - tr[0].y) > WAKE_STEP)) {
-        const head = tr.length >= WAKE_N - 1 ? tr.pop() : { x: 0, y: 0, t: 0 }
-        head.x = pt.x
-        head.y = pt.y
-        head.t = now
-        tr.unshift(head)
-      }
       const rect = gl.domElement.getBoundingClientRect()
       /* พิกัดรอยเป็น px ของ CSS จากมุมซ้ายบนของแคนวาส — กรอบเดียวกับช่องของฟ้า */
-      const arr = u.uTrail.value
-      arr[0].set(pt.x - rect.left, pt.y - rect.top, pt.on)
-      for (let i = 1; i < WAKE_N; i++) {
-        const q = tr[i - 1]
-        const life = q ? Math.max(0, 1 - (now - q.t) / WAKE_LIFE) * pt.on : 0
-        if (q) arr[i].set(q.x - rect.left, q.y - rect.top, life)
-        else arr[i].z = 0
-      }
+      const hx = pt.x - rect.left
+      const hy = pt.y - rect.top
+      u.uHead.value.set(hx, hy, pt.on)
+      /* รอยเริ่มหลังเปิดฉาก (uCloudIn) — ก่อนนั้นไม่ประทับ จะได้ไม่มีรอยค้างโผล่มาพร้อมเมฆ */
+      wake.step(rect.width, rect.height, pt.in && u.uCloudIn.value > 0.5 ? hx : null, hy, t.vecWakeR, dt)
+      u.uTrailTex.value = wake.tex
+      u.uTrailN.value.set(wake.w, wake.h)
       u.uWakeR.value = t.vecWakeR
       u.uWake.value = t.vecWake
       // parallax ไหลตามนุ่ม ๆ (ไม่กระตุกตามเมาส์ทุกพิกเซล) — ค่าเดียวกับกล้องที่ตามเมาส์ (0.06)
@@ -1125,7 +1196,9 @@ function Backdrop({ clay, clip = false, vec = false }) {
           uniform float uDither;
           uniform float uStars;
           uniform float uClock;
-          uniform vec3 uTrail[${WAKE_N}];
+          uniform sampler2D uTrailTex;
+          uniform vec2 uTrailN;
+          uniform vec3 uHead;
           uniform float uWakeR;
           uniform float uWake;
           uniform vec2 uPar;
@@ -1204,29 +1277,16 @@ function Backdrop({ clay, clip = false, vec = false }) {
               float h = (cell.y + 0.5) * uPxCss / uCssH;
               vec3 vs = ps_sky(cell, uPxCss, uCssH, uSkyT, uPar, uDither);
               /**
-               * รอยพิกเซลตามเมาส์ — หัว (เมาส์ตอนนี้) + ท่อนต่อระหว่างจุดย้อนหลัง (แคปซูล) รัศมีหดตามอายุ
-               * ค่าที่ได้ (0..1) *ไม่ได้* เอาไปไล่สี: ใช้เป็นเกณฑ์ของ Bayer — ช่องติดสว่างก็ต่อเมื่อค่าเกินลำดับ
-               * dither ของช่องนั้น รอยจึงเป็นเม็ดพิกเซลที่บางลง/หลุดหายตามลำดับลายตาราง ไม่ใช่วงแสงเบลอ
-               * สองชั้น: ขอบนอกสว่างนิด แกนกลาง (ค่ายกกำลังสอง) สว่างอีกขั้น
+               * รอยเมาส์ (ดู makeWake) — ค่าของช่องตารางหยาบที่ช่องฟ้านี้อยู่ ตัดเป็นสามขั้น (ขอบ · เนื้อ · แกน)
+               * ช่องตารางหนึ่งช่องกินหลายช่องฟ้า: แถว/คอลัมน์สุดท้ายของมันเว้นไว้เป็นร่องไฟ ก้อนจึงเป็นเม็ด LED
                */
               vec2 cc = (cell + 0.5) * uPxCss;
-              vec3 h0 = uTrail[0];
-              float wk = (1.0 - smoothstep(uWakeR * 0.3, uWakeR, length(cc - h0.xy))) * h0.z;
-              for (int i = 0; i < ${WAKE_N - 1}; i++) {
-                vec3 A = uTrail[i];
-                vec3 B = uTrail[i + 1];
-                if (B.z <= 0.0) break;
-                vec2 pa = cc - A.xy;
-                vec2 ba = B.xy - A.xy;
-                float hs = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
-                float lf = mix(A.z, B.z, hs);
-                float rr = uWakeR * (0.2 + 0.8 * lf);
-                wk = max(wk, (1.0 - smoothstep(rr * 0.3, rr, length(pa - ba * hs))) * lf);
-              }
-              /* รอยเริ่มหลังเปิดฉากเหมือน parallax (uCloudIn) */
-              wk *= uWake * uCloudIn;
-              float wb = ps_bayer4(cell + vec2(1.0, 2.0));
-              vs += vec3(0.82, 0.92, 1.0) * (step(wb, wk - 0.03) * 0.06 + step(wb, wk * wk - 0.03) * 0.07);
+              vec2 tc = floor(cc / ${WAKE_CELL}.0);
+              float wk = texture2D(uTrailTex, (tc + 0.5) / uTrailN).r * uWake * uCloudIn;
+              vec2 fp = cc - tc * ${WAKE_CELL}.0;
+              float led = step(fp.x, ${WAKE_CELL}.0 - uPxCss) * step(fp.y, ${WAKE_CELL}.0 - uPxCss);
+              float lv = step(0.16, wk) * 0.4 + step(0.5, wk) * 0.32 + step(0.82, wk) * 0.28;
+              vs += vec3(0.80, 0.90, 1.0) * lv * mix(0.45, 1.0, led) * 0.2;
               vs = pow(clamp(vs, 0.0, 1.0), vec3(2.2));
               /**
                * ดาววิบวับ: หนึ่งดวงต่อกล่อง 9×9 ช่อง (สุ่มว่ามีไหม + ตำแหน่งในกล่อง) — ช่องเดียว
@@ -1235,7 +1295,7 @@ function Backdrop({ clay, clip = false, vec = false }) {
               vec2 gc = floor(cell / 9.0);
               float r = hash(gc);
               /* ดาวใกล้เมาส์: กล่องรอบ ๆ มีดาวถี่ขึ้น และกระพริบแรงจนแตกแขนเป็นกากบาท */
-              float nb = (1.0 - smoothstep(uWakeR * 0.5, uWakeR * 2.4, length((gc * 9.0 + 4.5) * uPxCss - h0.xy))) * h0.z * uWake * uCloudIn;
+              float nb = (1.0 - smoothstep(uWakeR * 0.5, uWakeR * 2.4, length((gc * 9.0 + 4.5) * uPxCss - uHead.xy))) * uHead.z * uWake * uCloudIn;
               if (r > uStars - nb * 0.1) {
                 vec2 o = floor(vec2(hash(gc + 17.3), hash(gc + 41.9)) * 7.0) + 1.0;
                 vec2 d = abs(cell - (gc * 9.0 + o));

@@ -13,6 +13,8 @@ import { PlayerArrow, PlayerHand } from './playerCursorArrow'
  * และจาก body.style.cursor ที่ฉาก 3D ตั้งตอนชี้ของกดได้ · tooltip "About me" ของตัวละครโผล่ = ซ่อนป้าย You
  */
 const CLICKABLE = 'a, button, [role="button"], [role="link"], label, summary, select, .cursor-pointer, [data-cursor="pointer"], [style*="cursor: pointer"]'
+/** ย่อทั้งชุด (ลูกศร มือ ป้าย) รอบจุดของเมาส์ — ไฟล์ของ Joe วาดมาใหญ่กว่าที่อยากเห็นบนจอ (Joe 2026-12-05: ลดลงหน่อย) */
+const SCALE = 0.78
 const TEXT = 'input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]'
 
 export function PlayerCursor() {
@@ -25,7 +27,7 @@ export function PlayerCursor() {
     const st = { x: -100, y: -100, onEl: false, about: false, down: false, hide: true, text: false, raf: 0 }
     const draw = () => {
       st.raf = 0
-      el.style.transform = `translate3d(${st.x}px, ${st.y}px, 0)`
+      el.style.transform = `translate3d(${st.x}px, ${st.y}px, 0) scale(${SCALE})`
       /* ของ 3D ที่กดได้บอกผ่าน body.style.cursor — ฉากตั้งค่านี้ *หลัง* ตัวฟังของเรา (capture) จึงอ่านตอนวาด */
       const hand = st.onEl || st.about || document.body.style.cursor === 'pointer'
       /* ชี้ตัวละคร hero = มือนิ้วชี้ + ป้าย About me สไตล์เดียวกับป้าย You (แทน tooltip แยกตัวเดิม) */

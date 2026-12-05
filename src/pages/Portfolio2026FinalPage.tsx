@@ -27,7 +27,6 @@ import { CursorGuideLayer } from '@/cursorguide/CursorGuideLayer'
 import { PlayerCursor } from '@/components/PlayerCursor'
 import { Final2026Gate } from './Final2026Gate'
 import { cursorShow, cursorWake } from '@/cursorguide/morph'
-import { useCursorStop } from '@/cursorguide/useCursorStop'
 import { SITE } from '@/config/site'
 import { setCruise, setSceneOn } from '@/newhero/scrolly'
 import { useNavigate } from 'react-router'
@@ -688,39 +687,9 @@ export function Portfolio2026FinalPage() {
   /** โหมดคอมเมนต์ (เคอร์เซอร์เป็นหมุดทั้งจอแรก) + ตำแหน่งที่ปักช่องพิมพ์ไว้ */
   const [commenting, setCommenting] = useState(false)
   /**
-   * จุดเริ่มของการเดินทางไม่ต้องลงทะเบียนที่นี่ — มันคือเคอร์เซอร์ตัวจริงในฉากจอแรก
-   * (ฉากวางหมุดไว้เอง ดู CursorAnchor ใน NewHeroScene) หมุดในหน้าจะเป็นการวางซ้ำ
-   * ที่ดึงลูกศรออกจากที่ของมัน
+   * จอแรกไม่มีเคอร์เซอร์ 3D แล้ว (Joe 2026-12-05) — หมุดในฉากปิด (tuner cu: 0) และไม่มีจุดจอดของจอแรก
+   * การเดินทางของมันเริ่มที่จุดจอดของ section ถัดไป
    */
-  /**
-   * จังหวะของจอแรก: ไปมุมขวาสุดของจอ แล้วกวาดเฉียงลงซ้ายผ่านหัวเรื่อง
-   *
-   * สองจุดนี้อิงขอบจอ ไม่ได้อิงของในหน้า (ไม่มี element ไหนอยู่มุมขวาสุดให้เกาะ) และ
-   * กำหนดจังหวะเอง (keyVh) เพราะทั้งคู่ต้องเกิดในระยะเลื่อนของจอแรกจอเดียว
-   * จุดที่สองเปิดธง drive = ระหว่างวิ่งมาหามัน เคอร์เซอร์จะขับแม่เหล็กของหัวเรื่องด้วย
-   */
-  useCursorStop(null, { id: 'hero-corner', at: { x: 0.97, y: 0.12 }, keyVh: 0.68, size: 58, tilt: 14, lift: 90 })
-  /**
-   * จุดสุดท้ายของจอแรก: **ออกนอกเฟรมเฉียงขึ้นขวา** ไม่ใช่ลอยค้างข้ามหน้าไปจอถัดไป
-   *
-   * เดิมจุดที่สองกวาดเฉียงลงซ้ายกลับมาที่หัวเรื่อง (0.26, 0.62) แล้วจุดจอดถัดไปอยู่ที่จอ
-   * About — ระหว่างสองจอนั้นไม่มีจุดจอด ลูกศรจึงลอยทับผ่านม่านเมฆทั้งช่วง
-   *
-   * ตอนนี้ปลายทางอยู่พ้นขอบจอ (x > 1) แล้วชั้นเคอร์เซอร์ถูกย่อหายไปพร้อมกัน (cursorShow
-   * ในลูปเลื่อนของหน้านี้) ลูกศรจึงหมดหน้าที่ตรงนั้นจริง ไม่ใช่แค่ถูกเลื่อนไปมุมจอ
-   *
-   * ธง drive ยังอยู่ — ระหว่างวิ่งออก มันยังขับแม่เหล็กของหัวเรื่อง ซึ่งเป็นเหตุผลที่บล็อก
-   * ตัวหนังสือของจอแรกยังไม่จางจนพ้นจังหวะนี้ (ดู copyRef ในลูปเลื่อน)
-   */
-  useCursorStop(null, {
-    id: 'hero-exit',
-    at: { x: 1.22, y: -0.18 },
-    keyVh: 1.0,
-    size: 46,
-    tilt: 24,
-    lift: 70,
-    drive: true,
-  })
   const [pin, setPin] = useState<{ x: number; y: number } | null>(null)
   /** โหมดของจอแล็ปท็อปในฉาก — สลับจาก toolbar (design = ซิมมือถือ, dev = โค้ด) */
   const rootRef = useRef<HTMLDivElement>(null)
@@ -812,24 +781,11 @@ export function Portfolio2026FinalPage() {
         copy.style.opacity = String(1 - f * f * (3 - 2 * f))
       }
       /**
-       * ย่อเคอร์เซอร์หายไปตอนมันออกนอกเฟรม — **เฉพาะช่วงของจอแรก**
-       *
-       * จอ About เป็นคนเขียนค่านี้ในช่วงของมันเอง (เคอร์เซอร์โผล่จากพอร์ทัลดาว) ถ้าที่นี่
-       * เขียนต่อไปเรื่อย ๆ สองฝ่ายจะแย่งกันทุกเฟรมแล้วค่าที่เห็นขึ้นกับว่าใครรันหลัง
-       *
-       * ไล่จบก่อนม่านเมฆถมเต็ม (WIPE_FULL) ลูกศรจึงหายตอนที่ยังเห็นมันอยู่ ไม่ใช่หายใต้ม่าน
+       * จอแรกไม่โชว์เคอร์เซอร์ 3D — ปิดไว้ทั้งช่วงของมัน แล้วปล่อยให้จอถัดไปเป็นเจ้าของค่านี้
+       * (เขียนต่อหลังพ้นจอแรกจะแย่งกับจอ About ทุกเฟรม จึงปิดครั้งเดียวตอนพ้น)
        */
-      if (sv < WIPE_FULL) {
-        heroOwnsCursor = true
-        const g = Math.min(1, Math.max(0, (sv - 0.55) / 0.34))
-        cursorShow.v = 1 - g * g * (3 - 2 * g)
-        cursorWake.fn()
-      } else if (heroOwnsCursor) {
-        /*
-         * เลื่อนเร็วข้ามช่วงย่อ เฟรมสุดท้ายที่อ่านได้อาจอยู่กลางทาง (ลูกศรค้างครึ่งตัวลอยผ่านขอบขวา
-         * ระหว่างม่านเมฆกับ What I do) — พ้นจอแรกแล้วปิดให้สนิทครั้งเดียว ไม่เขียนต่อ (จออื่นเป็นเจ้าของต่อ)
-         */
-        heroOwnsCursor = false
+      if (sv < WIPE_FULL || heroOwnsCursor) {
+        heroOwnsCursor = sv < WIPE_FULL
         cursorShow.v = 0
         cursorWake.fn()
       }

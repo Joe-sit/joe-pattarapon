@@ -1013,6 +1013,8 @@ html.player-cursor [contenteditable='true'] {
   position: fixed;
   left: 0;
   top: 0;
+  /* จุดของเมาส์ = มุมซ้ายบนของกล่อง — ย่อ (SCALE ใน PlayerCursor) รอบจุดนี้ ปลายลูกศรจึงไม่เลื่อน */
+  transform-origin: 0 0;
   z-index: 2147483647;
   pointer-events: none;
   opacity: 0;
