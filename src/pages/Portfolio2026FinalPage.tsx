@@ -984,11 +984,6 @@ export function Portfolio2026FinalPage() {
               มันต้องค้างอยู่บนจอข้ามช่วงที่ม่านเมฆถม ซึ่งอยู่ในโฟลว์ของจอแรกไม่ได้ */}
         </div>
 
-        {/* บทบาท + ที่อยู่ ขวาล่างของการ์ด */}
-        <p className="v3-in v3-hero-based absolute right-[clamp(20px,2.6vw,40px)] bottom-[clamp(20px,4.4svh,44px)] z-20 m-0 text-right leading-snug [--v3-in-delay:1250ms]">
-          <span className="block text-[15px] font-semibold">UX/UI Designer</span>
-          <span className="block text-[13px] opacity-90">Based in Bangkok, Thailand</span>
-        </p>
 
         {/* ตัวชวนเลื่อน กลางล่างของจอแรก — โผล่ตามจังหวะเปิดตัว หลบทันทีที่เลื่อน */}
         <ScrollMouse className="v3-in absolute inset-x-0 bottom-[clamp(20px,4.5svh,44px)] z-10 text-[var(--v3-hero-ink)] [--v3-in-delay:1100ms]" />
@@ -1004,6 +999,11 @@ export function Portfolio2026FinalPage() {
           </button>
         </div>
         </div>
+        {/* บทบาท + ที่อยู่ ชิดมุมขวาล่างของจอ — อยู่นอกกล่องเนื้อหา 1440 (Joe 2026-12-05: ต้องชิดมุมขวาล่างเลย) */}
+        <p className="v3-in v3-hero-based absolute right-[clamp(20px,2.6vw,40px)] bottom-[clamp(20px,4.4svh,44px)] z-20 m-0 text-right leading-snug [--v3-in-delay:1250ms]">
+          <span className="block text-[15px] font-semibold">UX/UI Designer</span>
+          <span className="block text-[13px] opacity-90">Based in Bangkok, Thailand</span>
+        </p>
         </div>
       </section>
 

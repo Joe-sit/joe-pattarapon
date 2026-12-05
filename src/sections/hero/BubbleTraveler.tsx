@@ -18,7 +18,7 @@ import { useTuner } from '@/newhero/tuner'
 import { StageLight } from './Headline3D'
 import { BAR_AT, BASE_Y as ISLE_Y, ISLAND, ISLAND_CARD, ISLAND_PROPS, K as ISLE_K, PadIsland, blockFlight, blockY, padIsland, type IslandApi } from './ResearchPlatform'
 import { bubbleTravel, deckBubble, setBubbleAway, setHeadBubbleLive, subscribeBubbleAway } from './bubbleTravel'
-import { DEVICE, LAYOUT_H, WF, WF_HEAD, benchPose, camDist, codeDark, devHook, CODE_HIT, HIT_FLY, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, planetLive, planetPhase, barLayout, caretSpot, deviceMat, devScreen, groundMat, deviceSpot, headPose, inOut as inOut3, researchPhase, wfK, workBeats } from './workMotion'
+import { DEVICE, LAYOUT_H, WF, WF_HEAD, benchPose, camDist, codeDark, devHook, CODE_HIT, HIT_FLY, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, planetLive, planetPhase, barLayout, caretSpot, deviceMat, devScreen, groundMat, deviceSpot, headPose, inOut as inOut3, researchPhase, wfK, workBeats, matPhase } from './workMotion'
 import { mapGround, mapLive, mapPhase, phoneOnGround, stepMap } from './mapWorld'
 import { HOME_ICON, ICON_PX, roadCut, roadPhase } from './roadWorld'
 import { DROP_K, iconOut, rolodexDrop } from './RolodexStage'
@@ -29,6 +29,12 @@ import { FOLD_H, FOLD_TILT, foldDev } from './FoldStage'
 import { stickerSink } from './StickerStage'
 import { PlanetCar } from './PlanetStage'
 import { outlineMat } from './shapes'
+
+const HL_Q = new THREE.Quaternion()
+const HL_I = new THREE.Quaternion()
+const HL_E = new THREE.Quaternion()
+const HL_R = new THREE.Euler()
+const SH_P = new THREE.Vector3()
 
 /**
  * ฟองคำพูดของหัวเรื่องออกเดินทางลงไปเล่าต่อใน What I do — ใบเดียวกัน ไหลต่อเนื่องตามการเลื่อน
@@ -207,8 +213,8 @@ const rnd = (n: number, k: number) => {
   const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453
   return v - Math.floor(v)
 }
-const POSE0 = { on: false, x: 0, y: 0, h: 0, rot: 0, dots: 0, line: 0, chars: 0, clear: 0, sv: 0, turn: 0, spin: 0, search: 0, sprout: 0, head: 0, paint: 0, stage: 0, slide: 0, hand: 0, lift: 0, rise: 0, white: 0, iso: 0, grow: 0, page: 0, mag: 0, tuck: 0, fall: 0, prog: 0, act: [0, 0, 0], sel: 0, gone: 0, whirl: 0, caretOut: 0, zoom: 1, dev: 0, float: 0, tilt: 0, bx: 0, by: 0, bk: 1, bt: 1, flat: 0, wire: 0, land: 0, away: 0, brx: 0, bry: 0, bspin: 0, hx: 0, hy: 0, isle: 0, flip: 0, flatK: 0, sv2v: 0, dark: 0, push: 0, devFade: 1, pBulge: 0, pFly: 0, pMove: 0, pPost: 0, mLand: 0, mMap: 0, mAlt: 0, rDolly: 0, swSwipe: 0, swDx: 0, fdK: 0, fdT: 0, fdYaw: 0, stSink: 0, rHome: 0, rDrop: 0, rRise: 0, frost: 0, tileK: 0, spinY: 0 }
-type Pose = { on: boolean; x: number; y: number; h: number; rot: number; dots: number; line: number; chars: number; clear: number; sv: number; turn: number; spin: number; search: number; sprout: number; head: number; paint: number; stage: number; slide: number; hand: number; lift: number; rise: number; white: number; iso: number; grow: number; page: number; mag: number; tuck: number; fall: number; prog: number; act: number[]; sel: number; gone: number; whirl: number; caretOut: number; zoom: number; dev: number; float: number; tilt: number; bx: number; by: number; bk: number; bt: number; flat: number; wire: number; land: number; away: number; brx: number; bry: number; bspin: number; hx: number; hy: number; isle: number; flip: number; flatK: number; sv2v: number; dark: number; push: number; devFade: number; pBulge: number; pFly: number; pMove: number; pPost: number; mLand: number; mMap: number; mAlt: number; rDolly: number; swSwipe: number; swDx: number; fdK: number; fdT: number; fdYaw: number; stSink: number; rHome: number; rDrop: number; rRise: number; frost: number; tileK: number; spinY: number }
+const POSE0 = { on: false, x: 0, y: 0, h: 0, rot: 0, dots: 0, line: 0, chars: 0, clear: 0, sv: 0, turn: 0, spin: 0, search: 0, sprout: 0, head: 0, paint: 0, stage: 0, slide: 0, hand: 0, lift: 0, rise: 0, white: 0, iso: 0, grow: 0, page: 0, mag: 0, tuck: 0, fall: 0, prog: 0, act: [0, 0, 0], sel: 0, gone: 0, whirl: 0, caretOut: 0, zoom: 1, dev: 0, float: 0, tilt: 0, bx: 0, by: 0, bk: 1, bt: 1, flat: 0, wire: 0, land: 0, away: 0, brx: 0, bry: 0, bspin: 0, hx: 0, hy: 0, isle: 0, flip: 0, flatK: 0, sv2v: 0, dark: 0, push: 0, devFade: 1, pBulge: 0, pFly: 0, pMove: 0, pPost: 0, mLand: 0, mMap: 0, mAlt: 0, rDolly: 0, swSwipe: 0, swDx: 0, fdK: 0, fdT: 0, fdYaw: 0, stSink: 0, rHome: 0, rDrop: 0, rRise: 0, frost: 0, tileK: 0, spinY: 0, hl: 0 }
+type Pose = { on: boolean; x: number; y: number; h: number; rot: number; dots: number; line: number; chars: number; clear: number; sv: number; turn: number; spin: number; search: number; sprout: number; head: number; paint: number; stage: number; slide: number; hand: number; lift: number; rise: number; white: number; iso: number; grow: number; page: number; mag: number; tuck: number; fall: number; prog: number; act: number[]; sel: number; gone: number; whirl: number; caretOut: number; zoom: number; dev: number; float: number; tilt: number; bx: number; by: number; bk: number; bt: number; flat: number; wire: number; land: number; away: number; brx: number; bry: number; bspin: number; hx: number; hy: number; isle: number; flip: number; flatK: number; sv2v: number; dark: number; push: number; devFade: number; pBulge: number; pFly: number; pMove: number; pPost: number; mLand: number; mMap: number; mAlt: number; rDolly: number; swSwipe: number; swDx: number; fdK: number; fdT: number; fdYaw: number; stSink: number; rHome: number; rDrop: number; rRise: number; frost: number; tileK: number; spinY: number; hl: number }
 
 /**
  * ท่าของฟองในโหมดสำรับการ์ด (ดู deckBubble ใน ./bubbleTravel) — แทนเรื่อง What I do เดิมทั้งหมด
@@ -257,7 +263,9 @@ function deckPose(el: HTMLElement, r: DOMRect, sv: number, vh: number): Pose {
     x: lerp(ax, bx, e),
     y: lerp(ay, by, e) - Math.sin(Math.PI * e) * vh * 0.06,
     h: lerp(h0, bh, e) * k,
+
     rot: (1 - e) * Math.tan((5 * Math.PI) / 180),
+    hl: 1 - e,
     tileK: smooth((raw - 0.3) / 0.5) * deckBubble.tint,
     spinY: raw >= 1 ? deckBubble.spinY : 0,
     dots: smooth((raw - 0.3) / 0.15) * (1 - smooth(typed / 0.06)) * left,
@@ -266,6 +274,28 @@ function deckPose(el: HTMLElement, r: DOMRect, sv: number, vh: number): Pose {
     /* หมึกขาวบนฟ้า (ฟองแก้วใส ฟ้าอยู่ข้างหลัง) */
     white: 1,
   }
+}
+
+/**
+ * ควงหนึ่งรอบก่อน Hello (Joe 2026-12-05: "bubble หมุนก่อนทีนึงก่อน hello" แล้ว "ไม่เห็น") — เล่นตามเวลา ไม่ผูกกับระยะเลื่อน:
+ * ผูกกับการเลื่อนแล้วช่วงหมุนผ่านไปในล้อเมาส์ทีเดียว มองไม่ทัน · ผ่านจุดชนวนแล้วควงครบรอบใน SPIN_MS เสมอ
+ */
+const SPIN_MS = 1100
+const SPIN = { t0: -1, armed: true }
+function armSpin(d: number) {
+  if (d > 0.3 && SPIN.armed) {
+    SPIN.armed = false
+    SPIN.t0 = performance.now()
+  }
+  if (d < 0.12) {
+    SPIN.armed = true
+    SPIN.t0 = -1
+  }
+  return 0
+}
+/** มุมควงตอนนี้ (0..1 รอบ) — คิดทุกเฟรมจากนาฬิกา */
+function spinNow() {
+  return SPIN.t0 < 0 ? 0 : soft5((performance.now() - SPIN.t0) / SPIN_MS)
 }
 
 function readPose(): Pose {
@@ -296,7 +326,22 @@ function readPose(): Pose {
   const wb = workBeats(sv2)
   const bp = benchPose(wb, vw, vh)
   const hp = headPose(vw, vh)
-  const d = smooth((sv - 0.03) / 0.42)
+  /**
+   * ทางเดินจากหัวเรื่องไปกลางจอ = เส้นเดียวยาวตลอดจนขอบบนของ What I do ถึงขอบบนจอ (ฟ้าโผล่ = เริ่มพิมพ์ Hello)
+   * Joe 2026-12-05: "transition bubble จาก hero ไป hello ไม่เนียน ไม่ continue" — เดิมวิ่งเส้นตรงจบที่ 0.45 จอ
+   * แล้วลอยนิ่งกลางจอรอม่านเมฆผ่านไปอีกเกือบจอ (ดูเหมือนติด) · ตอนนี้ออกตัวนุ่ม ไหลโค้งขึ้นนิดแล้วลงกลางจอ
+   * ขยายต่อเนื่อง และเข้าที่พอดีตอนเริ่มพิมพ์ — ไม่มีช่วงหยุด
+   */
+  const endSv = Math.max(0.5, (sr.top + window.scrollY) / vh + BEAT.greet[0])
+  const d = soft5((sv - 0.03) / (endSv - 0.03))
+  const ax = r.left + r.width / 2
+  const ay = r.top + r.height / 2
+  const cyMid = vh * 0.5
+  /* จุดคุมของเส้นโค้ง: กลางทาง ยกขึ้นเหนือเส้นตรง — ฟองลอยขึ้นจากหัวเรื่องก่อนแล้วร่อนลงกลางจอ */
+  const mx = lerp(ax, vw / 2, 0.55)
+  const my = Math.min(ay, cyMid) - vh * 0.1
+  const bx = (1 - d) * (1 - d) * ax + 2 * (1 - d) * d * mx + d * d * (vw / 2)
+  const by = (1 - d) * (1 - d) * ay + 2 * (1 - d) * d * my + d * d * cyMid
   const h1 = Math.min(vh * 0.17, 150)
   /**
    * ความสูงจริงของฟองในหัวเรื่อง — ไม่ใช่ r.height: หัวเรื่องถูกบิด skewY(-5deg) กรอบที่วัดได้จึงสูงกว่าตัวฟอง
@@ -322,12 +367,18 @@ function readPose(): Pose {
     /* ช่องของโหมดสำรับการ์ด (ดู deckPose) — เรื่องเดิมไม่ใช้ */
     tileK: 0,
     spinY: 0,
+    /* หมุนหนึ่งรอบเต็มรอบแกนตั้งก่อนพิมพ์ Hello (Joe 2026-12-05) — ช่วงที่ยังลอยบนฟ้าสีฟ้าก่อนม่านเมฆขาวถม
+     * (บนเมฆขาวแก้วใสแทบมองไม่เห็น) · จบหน้าตรงก่อนถึงที่ ไม่หมุนตอนพิมพ์ · ใช้ช่อง spin (หมุนผ่าน g.rotation ทุกท่า) */
+    /* ตัวจุดชนวน: ผ่าน 30% ของทาง = เริ่มควงตามเวลา (ดู SPIN) · ย้อนกลับไปต้นทาง = พร้อมควงใหม่ */
+    spin: armSpin(d),
     on: true,
-    x: lerp(r.left + r.width / 2, vw / 2, d),
-    y: lerp(lerp(r.top + r.height / 2, vh * 0.5, d), barY, head) + lift,
+    x: bx,
+    y: lerp(by, barY, head) + lift,
     h: lerp(lerp(h0, h1, d), barH, head),
     /* หัวเรื่องถูกบิด skewY(-5deg) — ตอนยังอยู่ที่เดิมฟองบิดตาม (เฉือน ไม่ใช่หมุน) แล้วค่อยตั้งตรง */
     rot: (1 - d) * Math.tan((5 * Math.PI) / 180),
+    /* นั่งในหัวเรื่อง = เอียงสามมิติท่าเดียวกับตัวอักษร (hlRot*) ให้เห็นสันความหนา · ตั้งตรงตามทางเดิน */
+    hl: 1 - d,
     /* ระหว่างทางลงมา (ช่วงจอแรก + ม่านเมฆ) มีแต่จุดกำลังพิมพ์ ข้อความรอพิมพ์ในฟ้าของ What I do */
     dots: smooth((sv - 0.14) / 0.08) * (1 - smooth((sv2 - BEAT.greet[0]) / 0.05)),
     /* ใน What I do: พิมพ์คำทักทาย → ค้างให้อ่าน → ลบทีละตัว → พิมพ์ประโยคที่สอง */
@@ -475,7 +526,6 @@ function readPose(): Pose {
      * เหมือนหายไปแล้วโผล่ใบใหม่ · ฟองหันหน้าตรงตลอดทาง จากหัวเรื่องถึงฟ้าของ What I do
      */
     turn: 0,
-    spin: 0,
     /*
      * ระหว่างเดินทางผ่านฉาก hero ฟองขุ่นเป็นฟองแชทขาว (แก้วใสกลืนกับหน้าต่างแก้วในฉากจนเห็นแค่จุดพิมพ์ลอยอยู่)
      * ใส่กลับเป็นแก้วตอนม่านเมฆถมจอขาว (ขาวบนขาว — มองไม่เห็นรอยเปลี่ยน) ทันเข้าฟ้าของ What I do
@@ -728,6 +778,16 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       glass.uniforms.uPanelTint.value = smooth((p.head - 0.2) / 0.6)
       glass.uniforms.uDark.value = p.dark
       glass.uniforms.uFade.value = p.devFade
+      /* วัสดุตามบท (workMotion matPhase): blueprint → ดินเทจากล่างขึ้นบน → ร้าว/แตก → แก้วมีแสงไหล */
+      const mp = matPhase(p.sv2v)
+      const gu = glass.uniforms
+      gu.uBlue.value = mp.blue
+      gu.uClay.value = mp.clay
+      gu.uClayY.value = -DEVICE.hh - 30 + (DEVICE.hh * 2 + 60) * mp.fill
+      gu.uCrack.value = mp.crack
+      gu.uShat.value = mp.shatter
+      gu.uFlow.value = mp.flow
+      gu.uTime.value = clock.elapsedTime
       /* กรอบเนื้อหาให้ฉากบริการ — เปิดเมื่อพาเนลขยายเต็มแล้ว ตามการเลื่อนขึ้นตอนจบ section */
       panelBox.on = p.head > 0.98
       panelBox.x = pl.content.x
@@ -778,19 +838,30 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
      * (เคยแค่ส่าย ±0.4 rad — บนกล้องออร์โธแทบมองไม่เห็นว่าหมุน)
      */
     const tt = clock.elapsedTime
+
     g.rotation.set(
       (Math.sin(p.sv * 3.1 + 1) * 0.22 + Math.sin(tt * 0.7) * 0.04) * p.turn,
-      p.spin * Math.PI * 2 + Math.sin(tt * 0.5) * 0.06 * p.turn,
+      (p.spin + spinNow()) * Math.PI * 2 + Math.sin(tt * 0.5) * 0.06 * p.turn,
       Math.sin(p.sv * 2.3) * 0.1 * p.turn + p.whirl,
     )
     /* เอียงลงเป็นป้ายในมุมไอโซ — หน้าป้ายหันไปทางขวาล่างแบบป้ายในภาพอ้างอิง */
     if (p.iso > 0) g.quaternion.slerp(ISO_Q, p.iso)
+    /* hl: นั่งในหัวเรื่อง = เอียงท่าเดียวกับตัวอักษรหัวเรื่อง (hlRot* · กล้องออร์โธเหมือนกัน) — Joe 2026-12-05: ฟองแบน/หนาไป/perspective ผิด
+     * (เคยลองหันตามสวิตช์ในฉาก — สวิตช์อยู่ซ้ายจอ ฟองอยู่ข้างตัวอักษร ตาเทียบกับตัวอักษรที่ติดกัน ผนังจึงโผล่ผิดข้าง)
+     * ตั้งตรงตามทางเดินออกจากหัวเรื่อง */
+    if (p.hl > 0) g.quaternion.premultiply(HL_Q.slerpQuaternions(HL_I, HL_E.setFromEuler(HL_R.set((t.hlRotX * Math.PI) / 180, (t.hlRotY * Math.PI) / 180, (t.hlRotZ * Math.PI) / 180)), p.hl))
     /**
      * เฉือนแบบเดียวกับ skewY ของหัวเรื่อง (ขอบตั้งยังตั้งตรง ขอบนอนเอียง) — หมุนแทนไม่ได้ ขอบตั้งจะเอียงตาม
      * ทรงจึงไม่ทาบใบเดิมตอนรับไม้ ต่อเมทริกซ์เองเพราะ three ไม่มีช่องเฉือนในตำแหน่ง/หมุน/สเกล
      */
     g.updateMatrix()
-    if (p.rot) g.matrix.multiply(SHEAR.makeShear(p.rot, 0, 0, 0, 0, 0))
+    /* เฉือนในพิกัดจอ (นอกการหมุน) — skewY ของหัวเรื่องเป็น CSS ที่บิดภาพทั้งแคนวาส ไม่ใช่เฉือนเนื้อตัวอักษรก่อนหมุน */
+    if (p.rot) {
+      SH_P.setFromMatrixPosition(g.matrix)
+      g.matrix.setPosition(0, 0, 0)
+      g.matrix.premultiply(SHEAR.makeShear(p.rot, 0, 0, 0, 0, 0))
+      g.matrix.setPosition(SH_P)
+    }
     /**
      * ข้อความ: ตอนแรกติดผิวฟอง (หงายไปด้วย) แล้วลอกออก — มุมคลายกลับมาหันหาคนดู ลอยขึ้นและพุ่งเข้าหากล้อง
      * ผ่านเพอร์สเปกทีฟเดียวกับตัวฟอง (ใกล้ขึ้น = ใหญ่ขึ้น · แต่ละชั้นลึกไม่เท่ากัน — ดู LAYER_Z)
@@ -799,6 +870,9 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     PERSP.set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, -1 / f, 1)
     PERSP_INV.copy(PERSP).invert()
     const persp = p.tilt > 0 || p.flat > 0
+    /* หมุนรอบแกนตั้งระหว่างทาง (spin) บนกล้องออร์โธจะดูแค่แบนลงแล้วกลับ — ใส่เพอร์สเปกทีฟให้ขอบที่หมุนออกไปหดเล็ก อ่านว่าหมุนจริง */
+    const sn = spinNow()
+    if (!persp && sn > 0 && sn < 1) g.matrix.premultiply(PERSP)
     /* ช่วงหงาย/ข้อความลอย ทั้งชุด (เครื่อง + ข้อความ) ลงมาจากกลางจอนิด · ตั้งเป็นโต๊ะทำงานแล้วไปตามท่าของมันเอง */
     const dropY = size.height * 0.1 * smooth(p.tilt / 0.6) * (1 - p.flat)
     const tg = textG.current
@@ -1298,7 +1372,9 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     })
 
     /* ยังขยับเองอยู่ (จุดกำลังพิมพ์ ลอยตามลม ฟองยืดตามข้อความ) = ขอเฟรมต่อ นอกนั้นรอการเลื่อนปลุก */
-    if (p.dots > 0.01 || p.turn > 0 || caretOn || Math.abs(want - width.current) > 0.3) invalidate(3)
+    /* แสงไหลในแก้ว (บท Code) เดินตามเวลา — ต้องวาดต่อเนื่อง */
+    const flowing = matPhase(p.sv2v).flow > 0.001
+    if (p.dots > 0.01 || p.turn > 0 || caretOn || flowing || (sn > 0 && sn < 1) || Math.abs(want - width.current) > 0.3) invalidate(3)
   })
 
   return (

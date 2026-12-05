@@ -5,6 +5,11 @@ import { makeChunkyTile } from './liquidGlass'
 import { ISLAND_PROPS, K as ISLE_K, ResearchIsland, blockFlight } from './ResearchPlatform'
 import { outlineMat, rrect } from './shapes'
 import { faceShot } from './FaceShot'
+/**
+ * จอเครื่องเป็นหน้า favicon เต็มจอ (ดู splash) — ปิด: Joe 2026-12-05 เอา device ที่ประกอบ widget กลับมา
+ * (หน้าเต็มจอคลุมการ์ด/วิดเจ็ตบนจอเครื่องทั้งหมด · คู่กับ ISLAND_PROPS ใน ./ResearchPlatform)
+ */
+const FACE_SCREEN = false
 import { storySv2 } from '@/sections/skystory/beats'
 import { DECK_WORKS } from './WorksGallery'
 import {
@@ -36,6 +41,7 @@ import {
   WORKS_HAND,
   WORKS_TEXT,
   STORY_FONT,
+  matPhase,
 } from './workMotion'
 
 /**
@@ -1281,9 +1287,16 @@ export function BenchScreen({ frame }: { frame: React.RefObject<{ on: boolean; b
     })
     /* บท Code: วิดเจ็ตเติมสีจากบนลงล่างตามลำแสงสแกน (ระดับสี = ตำแหน่งลำแสงในพิกัดของแผ่นนั้น) — เติมแล้วค้าง */
     const sy = b.code <= SCAN[0] ? 1e5 : scanY(b.code)
+    /* วัสดุตามบท (workMotion matPhase): การ์ดเป็นเส้น blueprint → ดินพาสเทล → ลงสีจริง · แตกแล้วกลับเป็นการ์ดเดิม (โหมดมืดของบท Code) */
+    const mp = matPhase(b.sv2)
     mats.forEach((m) => {
       const u = (m as THREE.ShaderMaterial).uniforms
       u.uDark.value = dk
+      if (u.uBlue) {
+        u.uBlue.value = mp.blue
+        u.uClay.value = mp.clay
+        u.uClayTint.value = mp.tint
+      }
       const fo = fillOf.get(m)
       if (!fo) return
       u.uSpan.value = fo.span
@@ -1437,7 +1450,7 @@ export function BenchScreen({ frame }: { frame: React.RefObject<{ on: boolean; b
       faceShot.palette.forEach((c, k) => (su.uCol.value as THREE.Color[])[k].set(c))
     }
     const tapK = 0
-    const lk = faceVer.current > 0 ? smooth(clamp01(b.study / 0.1)) : 0
+    const lk = FACE_SCREEN && faceVer.current > 0 ? smooth(clamp01(b.study / 0.1)) : 0
     const spm = splashRef.current
     if (spm) {
       spm.visible = lk > 0.001

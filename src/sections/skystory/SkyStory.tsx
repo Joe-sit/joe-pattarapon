@@ -5,6 +5,7 @@ import { SkyScene, type SkyState } from './SkyScene'
 import { KEYCHAIN, SECTION_VH } from './beats'
 import './sky.css'
 import { WarmShaders } from '@/lib/WarmShaders'
+import { PixelSkyLayer } from '@/components/PixelSkyLayer'
 
 /**
  * What I do — เรื่องเล่าบนฟ้าต่อจาก hero (ดู SkyScene) ไม่มีข้อความบนจอ ของ 3D เล่าเอง
@@ -50,7 +51,10 @@ export function SkyStory({ id, className = '' }: { id?: string; className?: stri
     /* ความสูงมาจากตารางจังหวะ (ดู ./beats) — ยืดบทไหน section ยาวตามเอง */
     <section ref={root} id={id} className={`ss-root relative w-full ${className}`} style={{ height: `${SECTION_VH * 100}svh` }}>
       <div className="sticky top-0 h-svh w-full overflow-hidden">
-        <div className="ss-sky" aria-hidden />
+        {/* ฟ้าพิกเซล + เมฆก้อนแบบ agentes (สูตรเดียวกับ hero / FallSky) · ไล่สี CSS ของ .ss-sky อยู่ใต้ไว้ตอนแคนวาสยังไม่วาด */}
+        <div className="ss-sky" aria-hidden>
+          <PixelSkyLayer className="absolute inset-0 size-full" />
+        </div>
         {/**
          * ผ้าใบมีเฉพาะตอนมีของให้วาด (KEYCHAIN) — ปิดพวงกุญแจแล้วฉากนี้ว่างเปล่า (0 draw call)
          * แต่ผ้าใบเปล่ายังเคลียร์และผสมภาพเต็มจออยู่ใต้ hero ทุกเฟรม (วัดแล้ว: ถอดออก hero ลื่นขึ้น

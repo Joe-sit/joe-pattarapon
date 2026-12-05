@@ -31,7 +31,7 @@ import { AsciiClouds, type CloudBlob } from '@/components/AsciiClouds'
 import { DECK_WORKS } from './WorksGallery'
 import { ISLAND } from './ResearchPlatform'
 import { BRAND_ICONS } from '../stack/brand-icons'
-import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, PLANET_EMERGE, GRASS_OPEN, CUT, type WorkBeats } from './workMotion'
+import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, PLANET_EMERGE, GRASS_OPEN, CUT, matPhase, type WorkBeats } from './workMotion'
 
 /**
  * เครื่องแก้วเป็นโต๊ะทำงาน — เรื่องต่อจาก "Here is what I do"
@@ -296,6 +296,9 @@ export function WorkStory() {
   /* ชั้นตัวคำ DOM (ไม่รวมแคนวาสสลาย) — เจาะรูด้วย clip-path ที่นี่ */
   const wordsClip = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
+  /** พื้นหลังของวัสดุตามบท (workMotion matPhase): กระดาษ blueprint · พื้นดินเผา — ทับฟ้า ใต้ฉากมืดของ Code */
+  const bpBg = useRef<HTMLDivElement>(null)
+  const clayBg = useRef<HTMLDivElement>(null)
   const blackout = useRef<HTMLDivElement>(null)
   const liftNow = useRef(0)
   /* บท Code: ชั้นหน้าเครื่อง (หัวเรื่อง/บรรทัดรอง/แคปซูล) · ดาวเคราะห์ในชั้นมืด · ชั้นเครื่องแก้ว (จางท่อนล่างหลังขอบฟ้า) */
@@ -741,6 +744,19 @@ export function WorkStory() {
       if (layer.current && !(ha.t >= 0 && performance.now() - ha.t < 600)) layer.current.style.transform = lift ? `translate3d(0, ${lift.toFixed(1)}px, 0)` : ''
 
       /* ── บท Code: ฉากมืดลง (ทับฟ้ากับเมฆ) แสงออร่าม่วงที่ขอบบนกับขอบล่างของเครื่อง · กลับสว่างตอนจบบท ── */
+      /* ── วัสดุตามบท (workMotion matPhase): พื้นกระดาษ blueprint (Research) → พื้นดินเผา (Design) — ฉากมืดของ Code ทับต่อ ── */
+      {
+        const mp = matPhase(live ? b.sv2 : 0)
+        const setBg = (el: HTMLDivElement | null, o: number) => {
+          if (!el) return
+          el.style.opacity = o.toFixed(3)
+          el.style.visibility = o > 0.002 ? 'visible' : 'hidden'
+        }
+        setBg(bpBg.current, mp.blueBg)
+        /* พื้นดินเทจากล่างขึ้นบน (ระดับเดียวกับดินในเครื่อง) · แตกแล้วจางให้ฉากมืดของ Code */
+        setBg(clayBg.current, mp.fill > 0.002 ? 1 - mp.shatter : 0)
+        if (clayBg.current) clayBg.current.style.clipPath = `inset(${((1 - mp.fill) * 100).toFixed(2)}% 0 0 0)`
+      }
       const dk = dark.current
       if (dk) {
         /*
@@ -1058,7 +1074,7 @@ export function WorkStory() {
         <Canvas
           className="!absolute inset-0"
           frameloop="demand"
-          /* เมฆจุดครึ่งโทนต้องคม — dpr 1 · shader ข้ามพิกเซลว่างเอง */
+          /* ฟ้าพิกเซลต้องคม — dpr 1 (ช่อง 3 px CSS) */
           dpr={1}
           orthographic
           camera={{ position: [0, 0, 2400], zoom: 1, near: 1, far: 8000 }}
@@ -1070,6 +1086,9 @@ export function WorkStory() {
           <Pump frame={frame} />
           <FallSky pose={fall} />
         </Canvas>
+        {/* วัสดุตามบท: Research = กระดาษ blueprint น้ำเงินมีตาราง · Design = พื้นดินเผา (ตัวอักษรขาวยังอ่านออก) — ใต้ฉากมืดของ Code */}
+        <div ref={bpBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', backgroundColor: '#1e4fa8', backgroundImage: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)', backgroundSize: '120px 120px, 120px 120px, 24px 24px, 24px 24px' }} aria-hidden />
+        <div ref={clayBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', background: 'radial-gradient(120% 90% at 50% 40%, #c88a66 0%, #a9694a 70%, #93573b 100%)' }} aria-hidden />
         {ICON_OUT && <div ref={paperBg} className="pointer-events-none absolute inset-0 bg-white" style={{ visibility: 'hidden' }} aria-hidden />}
         {/* บท Code: ดำ + แสงม่วงจากมุมล่าง + สัญลักษณ์ ASCII — เหนือฟ้า ใต้คำใหญ่กับเครื่อง */}
         <div

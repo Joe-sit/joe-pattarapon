@@ -173,7 +173,7 @@ export const DEFAULTS = {
    * ฟองคำพูดของหัวเรื่อง /2026-final — ฟองแก้วที่มีของอยู่ข้างใน (ดู sections/hero/Headline3D)
    * bbThick/bbRoom* เป็นหน่วย viewBox ของไฟล์ SVG และสัดส่วนของฟอง ไม่ใช่พิกเซลบนจอ
    */
-  bbThick: 20,
+  bbThick: 26,
   bbBlur: 0,
   bbChroma: 0.45,
   bbSamples: 14,

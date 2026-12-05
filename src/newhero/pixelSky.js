@@ -73,6 +73,57 @@ vec3 ps_sky(vec2 cell, float px, float H, float T, vec2 par, float dith) {
   float amp = (0.012 + 0.06 * dn + 0.013 * lift) * dith;
   return vs + (ps_bayer4(cell) - 0.5) * amp;
 }
+/**
+ * เมฆก้อนพิกเซลแบบ agentes.chat (Joe 2026-12-05: "มันมี cloud แบบเค้าอยู่ เปลี่ยนไปใช้แบบเค้า")
+ * ก้อน cumulus การ์ตูน: ท้องแบน (แคปซูลนอน) + ลูกพองสี่ลูกด้านบน · ขอบแตกเป็นเม็ดด้วย Bayer · โปร่งนิด ๆ
+ * ท้องอมฟ้า ยอดขาว — ระยะทาง (sdf) เป็น px CSS · p = จากกลางท้องก้อน (x ขวา, y ขึ้น) · w = ความกว้าง
+ */
+float ps_puff(vec2 p, float w, float s) {
+  float hb = w * 0.13;
+  vec2 bq = abs(p - vec2(0.0, hb)) - vec2(w * 0.5 - hb, 0.0);
+  float d = length(max(bq, 0.0)) - hb;
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float e = abs(fi - 1.5) / 1.5;
+    float cx = (fi - 1.5) / 1.5 * w * 0.29 + (ps_hash(vec2(s, fi)) - 0.5) * w * 0.1;
+    float r = w * (0.15 + 0.1 * ps_hash(vec2(fi, s + 3.0))) * (1.0 - e * 0.3);
+    d = min(d, length(p - vec2(cx, hb + r * (0.75 - e * 0.35))) - r);
+  }
+  /* ตัดท้องแบนเรียบ */
+  return max(d, -p.y);
+}
+/**
+ * เมฆทั้งฟ้า — คืน (สี sRGB, ความทึบ) · cc = กลางช่อง (px CSS จากมุมซ้ายบน) · cell = ดัชนีช่อง (ลาย dither)
+ * res = ขนาดจอ (px CSS) · t = วินาที (ลอยไปทางขวาช้า ๆ) · rise = ระยะที่ก้อนเลื่อนขึ้น (px CSS — ฉากร่วงลง)
+ * ก้อนกระจายเต็มจอแบบสุ่มคงที่ วนรอบเมื่อหลุดขอบ · ก้อนไกล (เล็ก) ลอยช้า จางกว่า
+ */
+vec4 ps_clouds(vec2 cc, vec2 cell, vec2 res, float t, float rise) {
+  vec4 o = vec4(0.0);
+  /* 4 ก้อน (Joe 2026-12-05: เมฆเยอะไปแย่งซีน What I do — เดิม 8) */
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i) + 0.5;
+    float k = ps_hash(vec2(fi, 3.1));
+    float w = mix(120.0, 300.0, k);
+    float spanX = res.x + w * 2.0;
+    float x = mod(ps_hash(vec2(fi, 7.7)) * spanX + t * mix(3.0, 9.0, k), spanX) - w;
+    float spanY = res.y + w;
+    float y = mod(ps_hash(vec2(fi, 5.2)) * spanY - rise * mix(0.55, 1.0, k), spanY) + w * 0.3;
+    vec2 p = vec2(cc.x - x, y - cc.y);
+    if (abs(p.x) > w * 0.62 || p.y < -2.0 || p.y > w * 0.6) continue;
+    /* ขอบหยัก ๆ นิดหนึ่ง แล้วไล่ความทึบตามระยะเข้าเนื้อ ตัดด้วย Bayer = ขอบแตกเป็นเม็ดพิกเซล */
+    float d = ps_puff(p, w, fi) + (ps_vnoise(cc / 11.0 + fi * 7.0) - 0.5) * 6.0;
+    float cov = 1.0 - smoothstep(-10.0, 4.0, d);
+    /* cov > ลำดับ (ไม่ใช่ ≥) — ช่องลำดับ 0 นอกก้อนจะได้ไม่ติดเป็นกรอบจุดรอบก้อน */
+    /* จางลง และหายกลางจอ (ของในเรื่องอยู่กลางจอ) — เมฆเป็นฉากหลังเงียบ ๆ ที่ขอบ */
+    float side = smoothstep(0.12, 0.38, abs(cc.x / res.x - 0.5));
+    float a = step(ps_bayer4(cell) + 0.001, cov * side) * mix(0.35, 0.55, k);
+    if (a <= 0.0) continue;
+    vec3 c = mix(vec3(0.80, 0.88, 1.0), vec3(0.96, 0.975, 1.0), smoothstep(0.0, w * 0.32, p.y));
+    o.rgb = c * a + o.rgb * (1.0 - a);
+    o.a = a + o.a * (1.0 - a);
+  }
+  return vec4(o.a > 0.0 ? o.rgb / o.a : vec3(0.0), o.a);
+}
 /* เชิงเส้น → sRGB (สูตรเดียวกับ three / CameraFX) — ด่านโหลดเขียนลงจอตรง ๆ จึงต้องแปลงเอง */
 vec3 ps_toSRGB(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));

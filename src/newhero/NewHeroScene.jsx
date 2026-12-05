@@ -916,7 +916,7 @@ function makeWake() {
     s.tex.minFilter = THREE.NearestFilter
     s.tex.needsUpdate = true
   }
-  const stamp = (x, y, R) => {
+  const stamp = (x, y, R, a) => {
     const c = WAKE_CELL
     const i0 = Math.max(0, Math.floor((x - R) / c))
     const i1 = Math.min(s.w - 1, Math.floor((x + R) / c))
@@ -929,7 +929,7 @@ function makeWake() {
         const d2 = (dx * dx + dy * dy) / (R * R)
         if (d2 >= 1.3) continue
         const k = j * s.w + i
-        const v = Math.min(1, 1 - d2 + s.n[k] * 0.35)
+        const v = Math.min(1, 1 - d2 + s.n[k] * 0.35) * a
         if (v > s.f[k]) s.f[k] = v
       }
     }
@@ -949,8 +949,11 @@ function makeWake() {
       const len = Math.hypot(x - s.lx, y - s.ly)
       s.spd = damp(s.spd, Math.min(1, len / Math.max(dt, 1e-3) / 1400), 0.08, dt)
       const R = R0 * (0.45 + 0.55 * s.spd)
+      /* ความเข้มตามความเร็ว (Joe 2026-12-05: blob ต้องเข้มตาม mouse speed ไม่ใช่สีเดียวตลอด) — ช้า = แค่ขอบจาง ๆ ขั้นแรก
+       * เร็วปานกลาง = ถึงเนื้อ · เร็วมาก = ถึงแกนขาว · ใช้ค่าความเร็วดิบของเฟรมนี้ผสมค่ากรอง ให้สะบัดแรงติดทันที */
+      const A = Math.min(1, 0.28 + 0.72 * Math.max(s.spd, Math.min(1, len / Math.max(dt, 1e-3) / 2200)))
       const n = Math.max(1, Math.ceil(len / (WAKE_CELL * 0.5)))
-      for (let k = 1; k <= n; k++) stamp(s.lx + ((x - s.lx) * k) / n, s.ly + ((y - s.ly) * k) / n, R)
+      for (let k = 1; k <= n; k++) stamp(s.lx + ((x - s.lx) * k) / n, s.ly + ((y - s.ly) * k) / n, R, A)
       s.lx = x
       s.ly = y
     } else s.has = false
@@ -1286,7 +1289,9 @@ function Backdrop({ clay, clip = false, vec = false }) {
               vec2 fp = cc - tc * ${WAKE_CELL}.0;
               float led = step(fp.x, ${WAKE_CELL}.0 - uPxCss) * step(fp.y, ${WAKE_CELL}.0 - uPxCss);
               float lv = step(0.16, wk) * 0.4 + step(0.5, wk) * 0.32 + step(0.82, wk) * 0.28;
-              vs += vec3(0.80, 0.90, 1.0) * lv * mix(0.45, 1.0, led) * 0.2;
+              /* ขั้นสูงขึ้น (เมาส์เร็ว) = สว่างขึ้นและขาวขึ้น ขั้นต่ำ (ช้า) = ฟ้าอ่อนจาง ๆ */
+              vec3 wc = mix(vec3(0.62, 0.80, 1.0), vec3(1.0), step(0.82, wk) * 0.7 + step(0.5, wk) * 0.3);
+              vs += wc * lv * mix(0.45, 1.0, led) * 0.24;
               vs = pow(clamp(vs, 0.0, 1.0), vec3(2.2));
               /**
                * ดาววิบวับ: หนึ่งดวงต่อกล่อง 9×9 ช่อง (สุ่มว่ามีไหม + ตำแหน่งในกล่อง) — ช่องเดียว

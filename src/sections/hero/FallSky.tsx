@@ -2,18 +2,21 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { worksUI } from './workMotion'
+import { PIX_SKY_GLSL, pixSkyTime } from '@/newhero/pixelSky'
+import { getTuner } from '@/newhero/tuner'
 
 /**
- * ฉากหลังของเวทีไอโซ: กำลังร่วงลงจากฟ้า — ภาษาภาพเดียวกับฟ้าของ hero (เมฆจุดครึ่งโทน ดู newhero/NewHeroScene)
+ * ฉากหลังของเวทีไอโซ: กำลังร่วงลงจากฟ้า — ภาษาภาพเดียวกับฟ้าของ hero (ฟ้าพิกเซล dither ดู newhero/pixelSky)
  *
- *   เมฆ    fbm พิมพ์ลงตะแกรงจุดในพิกัดพิกเซลของจอ (จุดโตตาม √ความหนาแน่น) สองชั้นความลึก:
- *          ชั้นใกล้จุดโต พุ่งขึ้นเร็ว · ชั้นไกลจุดเล็ก จาง ช้า — หนาที่ขอบจอซ้ายขวา กลางจอโปร่งให้เวที
- *          ก่อนร่วง (fall 0) ไม่มีเมฆ: เมฆไหลขึ้นมาจากขอบล่างตามระยะร่วง ไม่โผล่กลางจอ
- *          เป็นจุดครึ่งโทน (halftone) ชุดเดียวกับฟ้าของ hero — เดิมเป็นก้อนฟุ้งนุ่ม
+ *   เมฆ    ก้อนพิกเซลแบบ agentes.chat (ps_clouds) ลอยไปทางขวาช้า ๆ · ร่วงลง = ก้อนเลื่อนขึ้น (ก้อนเล็กไกล ช้ากว่า)
  *   ภูเขา  ทิวเขาไกลสามชั้น (ridged noise) สีจมไปทางฟ้า ยอดพิมพ์จุดขาวเป็นหิมะ — โผล่จากขอบล่าง
  *          สูงขึ้นตามที่ร่วงลง (ชั้นใกล้ขึ้นมาก ชั้นไกลขึ้นน้อย)
  *
- * แผ่นเต็มจอแผ่นเดียว (หนึ่ง draw call) วาดหลังสุด โปร่งใสตรงที่ไม่มีอะไร — ฟ้าไล่สีของ section อยู่ข้างหลัง
+ * แผ่นเต็มจอแผ่นเดียว (หนึ่ง draw call) วาดหลังสุด
+ *
+ * ฟ้าพิกเซล dither แบบ hero (Joe 2026-12-05: "update sky ตามแบบ agentes.chat") — พื้นฟ้าสูตรเดียวกับ hero
+ * (newhero/pixelSky) ทึบเต็มจอ ขึ้นตาม uIn ทับฟ้าไล่สีของ section · ทุกอย่างคิดเป็นช่องพิกเซล uPx จากมุมซ้ายบน
+ * (ตารางเดียวกับฟ้าของ hero) · เมฆเป็นช่องขาวตัดด้วย Bayer 4×4 แทนจุดครึ่งโทน
  */
 export type FallPose = { on: boolean; iso: number; fall: number; prog: number; lift: number }
 
@@ -32,7 +35,13 @@ const FRAG = /* glsl */ `
   uniform float uProg;
   uniform float uIn;
   uniform float uAspect;
-  uniform float uDot;
+  uniform float uPx;
+  uniform vec2 uRes;
+  uniform float uLift;
+  uniform float uDpr;
+  uniform float uTime;
+  uniform float uSkyT;
+  uniform float uDith;
   /* ยามเย็น (Selected Work): เมฆอมพีชทอง ภูเขาม่วงหม่น หิมะอมส้ม */
   uniform float uDusk;
   varying vec2 vUv;
@@ -43,19 +52,6 @@ const FRAG = /* glsl */ `
     vec2 f = fract(p);
     vec2 w = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), w.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), w.x), w.y);
-  }
-  /* หมุนทุกชั้น — ไม่หมุน ก้อนเมฆจะเป็นปื้นสี่เหลี่ยมตามแกน (บทเรียนจากฟ้าของ hero) */
-  float fbm(vec2 p, int oct) {
-    mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-    float v = 0.0, a = 0.5, s = 0.0;
-    for (int i = 0; i < 4; i++) {
-      if (i >= oct) break;
-      v += a * vnoise(p);
-      s += a;
-      p = rot * p * 2.03 + 7.13;
-      a *= 0.5;
-    }
-    return v / s;
   }
   /* สันเขาแหลม: 1 − |2n − 1| ยกกำลังสอง → ยอดคม หุบมน */
   float ridge(float x, float seed) {
@@ -68,18 +64,19 @@ const FRAG = /* glsl */ `
     }
     return h;
   }
-  /* จุดครึ่งโทน: รัศมี √ความหนาแน่น ในช่องขนาด size พิกเซล */
-  float halftone(float dens, float size, vec2 shift) {
-    vec2 cell = fract((gl_FragCoord.xy + shift) / size) - 0.5;
-    float rad = sqrt(clamp(dens, 0.0, 1.0)) * 0.62;
-    return 1.0 - smoothstep(rad - 0.06, rad + 0.02, length(cell));
-  }
+${PIX_SKY_GLSL}
 
   void main() {
-    vec2 uv = vUv;
+    /* ช่องพิกเซล (x ขวา y ลง จากมุมซ้ายบน) — คิดทุกอย่างที่กลางช่อง ขอบภูเขา/เมฆจึงเป็นขั้นบันไดพิกเซล */
+    /* uLift = ฉากถูกยกลง (px บัฟเฟอร์) — ช่องเลื่อนตาม ทั้งฟ้า เมฆ ภูเขาไปด้วยกัน (เดิมเลื่อนทั้งแผ่น) */
+    vec2 cell = floor(vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y - uLift) / uPx);
+    vec2 cc = (cell + 0.5) * uPx;
+    vec2 uv = vec2(cc.x / uRes.x, 1.0 - cc.y / uRes.y);
+    /* พื้นฟ้า: ทึบตาม uIn (ขึ้นทับฟ้าไล่สีของ section) · ยามเย็นถอดออก ฉากเย็นใช้ฟ้าของมันเอง */
+    float skyA = smoothstep(0.0, 0.35, uIn) * (1.0 - uDusk);
     /* สะสมแบบ premultiplied — ผสมจากดำตรง ๆ ทำให้ขอบเมฆที่จางเป็นคราบเทา */
-    vec3 pm = vec3(0.0);
-    float alpha = 0.0;
+    vec3 pm = ps_sky(cell, uPx, uRes.y, uSkyT, vec2(0.0), uDith) * skyA;
+    float alpha = skyA;
 
     /* ── ภูเขา (ไกลไปใกล้ ชั้นใกล้ทับ) ── */
     /* ข้ามทั้งภูเขาเหนือยอดสูงสุดที่เป็นไปได้ (ยอดชั้นไกล + แอมพลิจูด) — ครึ่งบนจอไม่ต้องคิด ridge 12 ครั้ง */
@@ -105,47 +102,16 @@ const FRAG = /* glsl */ `
       }
     }
 
-    /* ── เมฆสองชั้น (ไกลช้า ใกล้เร็ว) — เก็บความหนาแน่นสูงสุดไว้พิมพ์จุดทีเดียว ── */
-    float cd = 0.0;
-    for (int L = 0; L < 2; L++) {
-      float near = float(L);
-      float speed = mix(0.55, 1.35, near);
-      float scale = mix(4.2, 2.3, near);
-      /* หน้าคลื่นเมฆไหลขึ้นจากขอบล่างเร็ว ๆ ตั้งแต่ข้อความ What I do เริ่มลอย (uIn) — ก่อนนั้นไม่มีเมฆ · ชั้นใกล้นำนิด */
-      float front = uIn * mix(1.35, 1.5, near) - 0.05;
-      float enter = smoothstep(front, front - 0.25, uv.y);
-      /* เหนือหน้าคลื่น = ไม่มีเมฆชั้นนี้ — ข้าม fbm ทั้งหมด (ถูกที่สุดก่อน) */
-      if (enter <= 0.0) continue;
-      vec2 p = vec2(uv.x * uAspect, uv.y - uFall * speed) * scale;
-      /* ยืดแนวนอนแบบฟ้าของ hero (cuv.y × 2.1) — ก้อนแบนกว้าง ไม่ใช่แท่ง */
-      p.y *= 2.6;
-      float mass = fbm(p * 0.35 + near * 9.0, 2);
-      /* หนาที่ขอบซ้ายขวา โปร่งกลางจอ (ก้อนใหญ่จริง ๆ ล้ำเข้ามาได้บ้าง) */
-      /*
-       * กระจายทั้งจอเป็นก้อน ๆ (ไม่ใช่กำแพงเต็มความสูงสองข้าง = เมฆตั้ง) — กลางจอแค่บางลง ให้เวทีโล่ง
-       * ก้อนเกิดจาก mass (ย่านที่มีเมฆ) ไม่ใช่จากระยะห่างกลางจอล้วน
-       */
-      float side = mix(0.0, 1.0, smoothstep(0.2, 0.45, abs(uv.x - 0.5))) * smoothstep(0.55, 0.75, mass);
-      /* กลางจอที่ก้อนไม่ใหญ่พอ = โปร่ง — ข้าม fbm อีกสองชุด */
-      if (side <= 0.0) continue;
-      float n = fbm(p + near * 4.0, 3) * 0.6 + mass * 0.55;
-      /*
-       * ก้อนฟุ้งแบบม่านเมฆของ hero (components/CloudWipe): ขอบนุ่ม ชั้นไกลฟุ้งกว่าและจางกว่า
-       * ท้องก้อนอมฟ้าเทา (ปริมาตร) ยอดขาว — ไม่ใช่จุดครึ่งโทน: ฉากหลังต้องไม่แย่งสายตาจากเวที
-       */
-      /*
-       * เมฆจุดครึ่งโทนแบบฟ้าของ hero (newhero/NewHeroScene): ความหนาแน่นพิมพ์ลงตะแกรงจุดในพิกเซลจอ — จุดโตตาม √ความหนาแน่น
-       * ชั้นใกล้จุดใหญ่ ชั้นไกลจุดเล็กกว่าและเหลื่อมตะแกรง (ไม่ซ้อนตรงกันเป็นลายมัวเร) · ท้องเมฆขาวจัด ขอบอมฟ้า
-       */
-      cd = max(cd, smoothstep(0.58, 0.68, n) * side * enter * mix(0.85, 1.0, near));
-    }
-    /* ตะแกรงเดียว (สองชั้นรวมความหนาแน่นก่อน) — สองตะแกรงคนละขนาดซ้อนกันเกิดลายไขว้ */
-    if (cd > 0.001) {
-      float dotv = halftone(cd, uDot, vec2(0.0));
-      vec3 c = mix(vec3(0.84, 0.9, 0.99), vec3(0.94), cd);
+    /**
+     * ── เมฆก้อนพิกเซลแบบ agentes (newhero/pixelSky: ps_clouds) — ชุดเดียวกับพื้นฟ้าของ section (components/PixelSkyLayer)
+     * เวลาเดียวกัน ตำแหน่งเดียวกัน ตอนขึ้นทับจึงไม่เห็นรอยต่อ · ร่วงลง = ก้อนเลื่อนขึ้นตาม uFall ──
+     */
+    vec2 ccs = cc / uDpr;
+    vec4 cl = ps_clouds(ccs, cell, uRes / uDpr, uTime, uFall * uRes.y / uDpr * 0.9);
+    if (cl.a > 0.0) {
       /* เย็น: ท้องเมฆอมเทาม่วง ยอดเมฆรับแดดทอง */
-      c = mix(c, mix(vec3(0.72, 0.62, 0.62), vec3(1.0, 0.84, 0.64), cd), uDusk);
-      float a = dotv * 0.78;
+      vec3 c = mix(cl.rgb, mix(vec3(0.72, 0.62, 0.62), vec3(1.0, 0.84, 0.64), cl.r), uDusk);
+      float a = cl.a * smoothstep(0.0, 0.35, uIn);
       pm = c * a + pm * (1.0 - a);
       alpha = a + alpha * (1.0 - a);
     }
@@ -164,7 +130,7 @@ export function FallSky({ pose }: { pose: React.RefObject<FallPose> }) {
       new THREE.ShaderMaterial({
         vertexShader: VERT,
         fragmentShader: FRAG,
-        uniforms: { uFall: { value: 0 }, uProg: { value: 0 }, uIn: { value: 0 }, uAspect: { value: 1 }, uDot: { value: 9 }, uDusk: { value: 0 } },
+        uniforms: { uFall: { value: 0 }, uProg: { value: 0 }, uIn: { value: 0 }, uAspect: { value: 1 }, uPx: { value: 3 }, uRes: { value: new THREE.Vector2(1, 1) }, uLift: { value: 0 }, uDpr: { value: 1 }, uTime: { value: 0 }, uSkyT: { value: 0 }, uDith: { value: 1 }, uDusk: { value: 0 } },
         transparent: true,
         depthWrite: false,
         toneMapped: false,
@@ -197,15 +163,23 @@ export function FallSky({ pose }: { pose: React.RefObject<FallPose> }) {
     const W = size.width
     const H = size.height
     m.scale.set(W, H, 1)
-    m.position.set(0, -p.lift, Z)
+    /* แผ่นอยู่กับที่ (ฟ้าทึบต้องเต็มจอ ไม่เปิดช่องว่าง) — การยกฉากลง (lift) เลื่อนช่องในเชดเดอร์แทน */
+    m.position.set(0, 0, Z)
     const u = mat.uniforms
     u.uFall.value = p.fall * 0.55 + drift.current
     u.uProg.value = p.prog
     u.uDusk.value = worksUI.dusk
     u.uIn.value = p.iso
     u.uAspect.value = W / H
-    /* จุดขนาดเดียวกับฟ้าของ hero (~9 px CSS) — gl_FragCoord เป็นพิกเซลจริง คูณ dpr */
-    u.uDot.value = 9 * viewport.dpr
+    /* ช่องพิกเซลขนาดเดียวกับฟ้าของ hero (px CSS × dpr = px บัฟเฟอร์) · นาฬิกาแถบเมฆเดียวกับ hero */
+    const t = getTuner()
+    u.uPx.value = Math.max(1, t.vecPx) * viewport.dpr
+    u.uRes.value.set(W * viewport.dpr, H * viewport.dpr)
+    u.uLift.value = p.lift * viewport.dpr
+    u.uDpr.value = viewport.dpr
+    u.uTime.value = performance.now() / 1000
+    u.uSkyT.value = pixSkyTime(t.skyCloudDrift)
+    u.uDith.value = t.vecDither
     invalidate()
   })
 

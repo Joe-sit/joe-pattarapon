@@ -42,16 +42,35 @@ export function makeLiquidGlass() {
       uDark: { value: 0 },
       /* จางทั้งแผ่น (ปลายบท Code: เครื่องหลบให้วิดเจ็ตฟ้าเต็มจอ — ขอบแก้วไม่พาดทับ) */
       uFade: { value: 1 },
+      /* วัสดุตามบท (workMotion matPhase): blueprint · ดิน (ระดับเท uClayY หน่วยท้องถิ่น) · ร้าว · แตก · แสงไหล */
+      uBlue: { value: 0 },
+      uClay: { value: 0 },
+      uClayY: { value: 1e5 },
+      uCrack: { value: 0 },
+      uShat: { value: 0 },
+      uFlow: { value: 0 },
+      uTime: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vN;
       varying vec2 vLocal;
+      varying vec3 vO;
       void main() {
         vN = normalize(normalMatrix * normal);
+        vO = normal;
         vLocal = position.xy;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uBlue;
+      uniform float uClay;
+      uniform float uClayY;
+      uniform float uCrack;
+      uniform float uShat;
+      uniform float uFlow;
+      uniform float uTime;
+      varying vec3 vO;
+      float lgHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       uniform float uFill;
       uniform float uPaint;
       uniform vec4 uC0;
@@ -126,7 +145,49 @@ export function makeLiquidGlass() {
         tc += vec3(spec * 0.6 + line * 0.5);
         col = mix(col, tc, uTile);
         a = mix(a, 1.0, uTile);
-        /* ย้อมม่วง: กลางแผ่นม่วงเข้ม ขอบที่หันออกข้างจางขาวฟุ้ง (แก้วฝ้าม่วงแบบภาพอ้างอิง) */
+        /*
+         * ── วัสดุตามบท (Joe 2026-12-05 storyboard แบบ 2 · จังหวะใน workMotion MAT) ──
+         * หน้าที่หันหากล้อง (face) คือจอเครื่อง — ทุกวัสดุเปิดหน้านี้ไว้ ของบนจอ (การ์ดใน BenchScreen) ข้างใต้ต้องเห็น
+         */
+        /* หน้า/ขอบจาก normal ของตัววัตถุ (หน้าจอ = +z) — normal ฝั่งกล้องเพี้ยนตอนเครื่องหงาย + ใส่เพอร์สเปกทีฟเอง */
+        float oz = abs(normalize(vO).z);
+        float face = smoothstep(0.86, 0.97, oz);
+        /* แสงไหลในแก้ว (Code): แถบเรืองวิ่งทแยงในเนื้อแก้ว เข้มที่สัน บางที่หน้า */
+        float fl = smoothstep(0.88, 1.0, sin(vLocal.y * 0.045 + vLocal.x * 0.02 - uTime * 2.4));
+        fl += smoothstep(0.93, 1.0, sin(vLocal.y * 0.08 - vLocal.x * 0.03 - uTime * 3.7 + 1.7)) * 0.6;
+        fl *= (0.45 + 0.55 * (1.0 - face)) * uFlow;
+        col = mix(col, vec3(0.55, 1.0, 0.93), clamp(fl, 0.0, 1.0));
+        a = max(a, fl * 0.85);
+        /* ดิน: ด้านทึบ แสงนุ่มจากซ้ายบน · หน้าจอโปร่ง (ดินแค่ขอบจอบาง ๆ) · เทจากล่างขึ้น (ใต้ uClayY = มีดิน) */
+        vec2 g = vLocal / 24.0;
+        vec2 ip = floor(g);
+        vec2 fp = fract(g);
+        float d1 = 9.0;
+        float d2 = 9.0;
+        vec2 cid = ip;
+        for (int j = -1; j <= 1; j++) {
+          for (int i = -1; i <= 1; i++) {
+            vec2 o = vec2(float(i), float(j));
+            vec2 r = o + vec2(lgHash(ip + o), lgHash(ip + o + 17.0)) - fp;
+            float dd = dot(r, r);
+            if (dd < d1) { d2 = d1; d1 = dd; cid = ip + o; } else if (dd < d2) { d2 = dd; }
+          }
+        }
+        /* แตกทีละชิ้น (ชิ้น = เซลล์ voronoi) สุ่มลำดับ · ร้าว = ขอบเซลล์ ปรากฏทีละเส้นตาม uCrack */
+        float gone = step(lgHash(cid + 5.3), uShat);
+        float crk = (1.0 - smoothstep(0.0, 0.07, sqrt(d2) - sqrt(d1))) * step(lgHash(cid * 1.7), uCrack * 1.15);
+        float fillM = 1.0 - smoothstep(uClayY - 2.0, uClayY + 2.0, vLocal.y);
+        float cm = clamp(uClay, 0.0, 1.0) * fillM * (1.0 - gone);
+        float lam = 0.5 + 0.5 * max(dot(n, normalize(vec3(-0.45, 0.6, 0.75))), 0.0);
+        vec3 clayC = vec3(0.93, 0.76, 0.62) * lam;
+        clayC = mix(clayC, vec3(1.0, 0.93, 0.62) * 1.25, crk * (1.0 - face * 0.6));
+        col = mix(col, clayC, cm);
+        a = mix(a, mix(1.0, 0.16 + crk * 0.7, face), cm);
+        /* blueprint: เหลือแค่เส้นขาวตามขอบที่หันออกข้าง + เนื้อฟ้าจางมาก */
+        /* เส้นตามขอบ bevel รอบหน้าจอ (คมเป็นเส้น) + ผนังข้างจาง ๆ */
+        float bpl = smoothstep(0.45, 0.86, oz) * (1.0 - smoothstep(0.9, 0.97, oz)) + (1.0 - smoothstep(0.0, 0.45, oz)) * 0.25;
+        col = mix(col, mix(vec3(0.62, 0.78, 1.0), vec3(1.0), bpl), uBlue);
+        a = mix(a, 0.05 + bpl * 0.9, uBlue);
         gl_FragColor = vec4(col, a * uFade);
         // สีเทาของแบบเป็น sRGB — three แปลงเป็นเชิงเส้นตอนตั้งค่า ต้องแปลงกลับตอนออก ไม่งั้นเทาเข้มกว่าแบบ
         #include <colorspace_fragment>
@@ -215,7 +276,7 @@ export function makeChunkyTile(color: THREE.ColorRepresentation) {
   return new THREE.ShaderMaterial({
     transparent: true,
     toneMapped: false,
-    uniforms: { uTint: { value: new THREE.Color(color) }, uDark: { value: 0 }, uFill: { value: 1e5 }, uSpan: { value: 1 }, uFillTop: { value: new THREE.Color(color) }, uFillBot: { value: new THREE.Color(color) }, uAlpha: { value: 1 }, uFaceTop: { value: new THREE.Color(color) }, uFaceBot: { value: new THREE.Color(color) }, uFaceMid: { value: new THREE.Color(color) }, uMap: { value: null as THREE.Texture | null }, uHasMap: { value: 0 }, uVivid: { value: 0 }, uHalf: { value: new THREE.Vector2(1, 1) }, uPortal: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uDotPx: { value: 9 }, uTime: { value: 0 }, uFlat: { value: 0 }, uEdge: { value: new THREE.Color(color) }, uEdgeW: { value: 0 }, uRad: { value: 0 }, uWait: { value: 0 }, uProg: { value: 0 }, uIris: { value: 2 }, uShine: { value: -9 } },
+    uniforms: { uTint: { value: new THREE.Color(color) }, uDark: { value: 0 }, uFill: { value: 1e5 }, uSpan: { value: 1 }, uFillTop: { value: new THREE.Color(color) }, uFillBot: { value: new THREE.Color(color) }, uAlpha: { value: 1 }, uFaceTop: { value: new THREE.Color(color) }, uFaceBot: { value: new THREE.Color(color) }, uFaceMid: { value: new THREE.Color(color) }, uMap: { value: null as THREE.Texture | null }, uHasMap: { value: 0 }, uVivid: { value: 0 }, uHalf: { value: new THREE.Vector2(1, 1) }, uPortal: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uDotPx: { value: 9 }, uTime: { value: 0 }, uFlat: { value: 0 }, uEdge: { value: new THREE.Color(color) }, uEdgeW: { value: 0 }, uRad: { value: 0 }, uWait: { value: 0 }, uProg: { value: 0 }, uIris: { value: 2 }, uShine: { value: -9 }, uBlue: { value: 0 }, uClay: { value: 0 }, uClayTint: { value: 0 } },
     vertexShader: /* glsl */ `
       varying vec3 vN;
       varying vec3 vO;
@@ -256,6 +317,9 @@ export function makeChunkyTile(color: THREE.ColorRepresentation) {
       varying vec3 vN;
       varying vec3 vO;
       varying vec3 vP;
+      uniform float uBlue;
+      uniform float uClay;
+      uniform float uClayTint;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float vnoise(vec2 p) {
         vec2 i = floor(p);
@@ -354,6 +418,20 @@ export function makeChunkyTile(color: THREE.ColorRepresentation) {
           skyc = mix(skyc, mix(vec3(0.68, 0.78, 0.96), vec3(0.88), cd), dotv * 0.78);
           col = mix(col, mix(skyc, col, side), uPortal);
         }
+        /*
+         * ── วัสดุตามบท (workMotion matPhase) ──
+         * ดิน: หน้าการ์ดเป็นดินด้าน (ไม่มีเกรน ไม่มีขอบเรือง) สีพาสเทล → สีจริงตาม uClayTint · สันข้างเข้มลง
+         * blueprint: เหลือแค่เส้นขาวตามสัน/ขอบ bevel ของการ์ด เนื้อฟ้าจางมาก
+         */
+        float nz = abs(normalize(vO).z);
+        float lamb = 0.6 + 0.4 * max(dot(normalize(vN), normalize(vec3(-0.45, 0.6, 0.75))), 0.0);
+        vec3 pastel = mix(face, vec3(0.95, 0.88, 0.82), 0.55);
+        vec3 clayF = mix(pastel, face, uClayTint) * lamb * mix(1.0, 0.72, side);
+        col = mix(col, clayF, uClay);
+        a = mix(a, 1.0, uClay);
+        float bl = 1.0 - smoothstep(0.86, 0.97, nz);
+        col = mix(col, mix(vec3(0.62, 0.78, 1.0), vec3(1.0), bl), uBlue);
+        a = mix(a, 0.06 + bl * 0.9, uBlue);
         a = max(a, lip * 0.8) * uAlpha;
         gl_FragColor = vec4(col, a);
         #include <colorspace_fragment>

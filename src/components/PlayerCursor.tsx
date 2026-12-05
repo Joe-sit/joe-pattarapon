@@ -4,8 +4,8 @@ import { PlayerArrow, PlayerHand } from './playerCursorArrow'
 /**
  * เคอร์เซอร์แบบ multiplayer (ref Joe 2026-12-05: plnty.app) — วาดเอง ไม่ได้ใช้ไฟล์ของเขา
  *
- * หน้าตาทั้งหมดเป็นไฟล์ SVG ของ Joe (components/playerCursorArrow): ลูกศร + You · มือแบ + You · มือนิ้วชี้
- * สถานะ: ปกติ = ลูกศร + You · ชี้ของกดได้ = มือนิ้วชี้ (ป้าย You ซ่อน แบบ plnty) · กดค้าง = ยุบนิดหนึ่ง
+ * หน้าตาทั้งหมดเป็นไฟล์ SVG ของ Joe (components/playerCursorArrow): ลูกศร (ไม่มีป้าย You แล้ว — Joe 2026-12-05) · มือแบ + You · มือนิ้วชี้
+ * สถานะ: ปกติ = ลูกศร · ชี้ของกดได้ = มือนิ้วชี้ · กดค้าง = ยุบนิดหนึ่ง
  * มือแบ + You ไม่ใช้กับปุ่ม/ลิงก์ — มันอ่านเป็น "ลากได้" (Joe 2026-12-05: hover navbar แล้วเป็น drag)
  *
  * ซ่อนเคอร์เซอร์ระบบทั้งหน้า (html.player-cursor * { cursor: none }) — เฉพาะเมาส์จริง (pointer: fine)
@@ -93,7 +93,7 @@ export function PlayerCursor() {
   /* วาดกล่องไว้เสมอ (ทึบ 0 ตาม CSS) — ถ้ารอ state ก่อนค่อยวาด effect จะหา element ไม่เจอแล้วไม่ติดตัวฟังเลย */
   return (
     <div ref={root} className="player-cursor-root" data-state="pointer" aria-hidden>
-      {/* ลูกศร + ป้าย You = ไฟล์ของ Joe ทั้งชิ้น (ป้ายอยู่ในภาพแล้ว) */}
+      {/* ลูกศรเปล่า (ไฟล์ของ Joe ถอดป้าย You ออก) */}
       <PlayerArrow className="pc pc-pointer" />
       {/* ชี้ของกดได้ = มือนิ้วชี้ (กดค้าง = ยุบนิดหนึ่ง) · มือแบ (PlayerPalm) = สัญลักษณ์ลาก เก็บไว้ใช้กับของที่ลากได้ */}
       <PlayerHand className="pc pc-click" />

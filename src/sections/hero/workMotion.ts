@@ -367,3 +367,39 @@ export const grassPhone = { cx: 0, cy: 0, hw: 0, hh: 0, tx: 0, ty: 0, r: 0, roll
 /** worksPost: แถวการ์ดไหล (ตัวละครไถจอ) [เริ่ม, จบ] · ท้ายบทเงยขึ้นฟ้าแล้วจาง [เริ่ม, ยาว] — จบก่อน SlingGate SHOW 2.45 */
 export const GRASS_SCROLL = [0.15, 2.0] as const
 export const GRASS_OUT = [2.06, 0.36] as const
+
+/**
+ * วัสดุเปลี่ยนตามบท (Joe 2026-12-05 เลือก storyboard แบบ 2 — "วัสดุเปลี่ยนตามบท")
+ *   Research  ทุกอย่างเป็นเส้น blueprint สีขาวบนกระดาษน้ำเงินมีตาราง (ยังเป็นแผน)
+ *   Design    ดินเทเติมเครื่องจากล่างขึ้นบน → การ์ดเป็นดินพาสเทลแล้วลงสีจริง บนพื้นดินเผา
+ *   → Code    ดินร้าว แสงลอดรอยร้าว แล้วแตกหลุดทีละชิ้นเผยแก้ว (ตรงจังหวะฉาก Code มืดลง)
+ *   Code      แก้วมีแสงไหลในเนื้อจนจบบท
+ * ทุกค่า 0..1 · หน่วยของช่วงเป็น sv2 (ตาราง BEAT) — แก้วเครื่อง (./liquidGlass ผ่าน BubbleTraveler) · การ์ด (BenchScreen)
+ * และพื้นหลัง (WorkStory) อ่านชุดเดียวกัน จึงเปลี่ยนพร้อมกันทั้งจอ
+ */
+export const MAT = {
+  blueIn: [3.45, 0.12],
+  fill: [4.25, 0.25],
+  tint: [4.5, 0.22],
+  crack: [4.74, 0.12],
+  shatter: [4.86, 0.11],
+  flowIn: [4.95, 0.1],
+} as const
+export function matPhase(sv2: number) {
+  const k = (r: readonly [number, number]) => smooth((sv2 - r[0]) / r[1])
+  const fill = k(MAT.fill)
+  const shatter = k(MAT.shatter)
+  /* แสงไหลจบก่อนเครื่องพุ่งชนคำ Code (CODE_HIT 0.62) — หลังนั้นฉากหดเป็นไอคอน แสงไม่ควรพาดทับ */
+  const flowOut = smooth((sv2 - (BEAT.code[0] + BEAT.code[1] * 0.56)) / 0.12)
+  return {
+    blue: k(MAT.blueIn) * (1 - fill),
+    /* พื้นกระดาษ blueprint อยู่เต็มจนดินเทท่วมจอ (พื้นดินกวาดจากล่างขึ้นบนทับ — ไม่จางซ้อนกันเป็นสีขุ่น) */
+    blueBg: k(MAT.blueIn) * (fill < 0.999 ? 1 : 0),
+    fill,
+    tint: k(MAT.tint),
+    crack: k(MAT.crack) * (1 - shatter),
+    shatter,
+    clay: fill * (1 - shatter),
+    flow: k(MAT.flowIn) * (1 - flowOut),
+  }
+}

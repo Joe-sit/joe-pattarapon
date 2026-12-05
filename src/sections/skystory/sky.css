@@ -8,7 +8,8 @@
 .ss-sky {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, #1f6fe0 0%, #3f8cf0 55%, #6aaaf5 100%);
+  /* สีชุดเดียวกับฟ้าพิกเซลของ hero (newhero/pixelSky: PIX_SKY_HEX) — ฟ้าพิกเซลของ FallSky ขึ้นทับแล้วไม่เห็นรอยต่อ */
+  background: linear-gradient(180deg, #2c70d8 0%, #3880e8 25%, #60a0f8 53%, #90c0f8 75%, #a8cefc 100%);
 }
 /* ม่านขาวรับช่วงจากม่านเมฆของ hero — จางออกในช่วงแรกของการเลื่อน */
 .ss-veil {
