@@ -11,16 +11,20 @@ import './portfolio2026.css'
  * แทน sections/whatidopixel ชิ้นที่ยังใช้ร่วมกันคือตัวละคร ท่าปิดจอ และชั้นรอยสาด
  */
 import { Logo } from '@/joespresso/Logo'
-/* What I do = สเกตเข้าหากล้อง (sections/skatestory — โครงตาม stormlikes.com/about ยังไม่ใส่ตัวละครจริง)
+/* What I do = เรื่องเครื่อง (ref Joe 2026-12-05: "เอา story ที่เป็น device กลับมา") — ฟองหัวเรื่องเดินทางลงมา
+   (BubbleTraveler) → งานไหลเข้าเครื่องกระจก (WorkStory) → ฟ้า (SkyStory)
    แบบอื่นยังอยู่ครบ สลับกลับได้:
-   · เครื่อง (เดิม): import SkyStory / BubbleTraveler / WorkStory คืน แล้วใส่ <BubbleTraveler /> <WorkStory /> และ <SkyStory id="what-i-do" />
-   · สำรับการ์ด: <BubbleTraveler /> + <SkillDeck id="what-i-do" /> (sections/skilldeck)
-   ฟองเดินทาง (BubbleTraveler) ถอดออก: มันอ่าน #what-i-do แล้วเล่นเรื่องเครื่องทับ section นี้ — ไม่มีชั้นนั้น ฟองในหัวเรื่องวาดเองในแคนวาสหัวเรื่อง */
-import { SkateStory } from '@/sections/skatestory/SkateStory'
+   · สเกตขี่แผ่นกลางฟ้า: import SkateStory (sections/skatestory) แล้วใส่ <SkateStory id="what-i-do" /> แทน SkyStory
+     และถอด <BubbleTraveler /> <WorkStory /> (มันอ่าน #what-i-do แล้วเล่นเรื่องเครื่องทับ section นั้น)
+   · สำรับการ์ด: <BubbleTraveler /> + <SkillDeck id="what-i-do" /> (sections/skilldeck) */
+import { SkyStory } from '@/sections/skystory/SkyStory'
+import { BubbleTraveler } from '@/sections/hero/BubbleTraveler'
+import { WorkStory } from '@/sections/hero/WorkStory'
 import { WhatIDoCard } from '@/sections/whatidocard/WhatIDoCard'
 
 import { CloudWipe, WIPE_FULL } from '@/components/CloudWipe'
 import { CursorGuideLayer } from '@/cursorguide/CursorGuideLayer'
+import { PlayerCursor } from '@/components/PlayerCursor'
 import { Final2026Gate } from './Final2026Gate'
 import { cursorShow, cursorWake } from '@/cursorguide/morph'
 import { useCursorStop } from '@/cursorguide/useCursorStop'
@@ -95,6 +99,32 @@ function EnteredClass({ target }: { target: React.RefObject<HTMLDivElement | nul
     target.current?.classList.toggle('v3-entered', entered)
   }, [entered, target])
   return null
+}
+
+/**
+ * เคอร์เซอร์แบบ multiplayer เริ่มหลังด่านโหลดถอดม่านเข้า hero (Joe 2026-12-05) — ระหว่างโหลดใช้เคอร์เซอร์ระบบ
+ * ฟังสโตร์เองที่นี่ (เหตุผลเดียวกับ TopBar: หน้าทั้งหน้าไม่ต้อง render ใหม่ตอนม่านถอด)
+ */
+/**
+ * คลิกตัวละครใน hero = ไปหน้า /about (NewHeroScene ส่ง event 'hero-about' พร้อม open) — ป้าย About me วาดที่เคอร์เซอร์แล้ว
+ * ม่านเมฆเริ่มถมแล้ว (เลื่อนเกิน 0.42 จอ) = พ้นตัวละคร คลิกทะลุม่านไม่พาไปหน้า About
+ */
+function HeroAboutNav() {
+  const navigate = useNavigate()
+  useEffect(() => {
+    const onAbout = (e: Event) => {
+      const d = (e as CustomEvent<{ on: boolean; open?: boolean }>).detail
+      if (d.open && window.scrollY / Math.max(1, window.innerHeight) <= 0.42) navigate('/about')
+    }
+    window.addEventListener('hero-about', onAbout)
+    return () => window.removeEventListener('hero-about', onAbout)
+  }, [navigate])
+  return null
+}
+
+function PlayerCursorAfterGate() {
+  const open = useGateOpen()
+  return open ? <PlayerCursor /> : null
 }
 
 function TopBar() {
@@ -649,45 +679,6 @@ const CameraTuner = lazy(() =>
   import('@/newhero/CameraTuner').then((m) => ({ default: m.CameraTuner })),
 )
 
-/**
- * tooltip "About me" ตอนชี้ตัวละครในฉาก hero (NewHeroScene ส่ง event 'hero-about') — ตามเคอร์เซอร์ · คลิกตัวละคร = ไปหน้า /about
- */
-function HeroAboutTip() {
-  const tip = useRef<HTMLDivElement>(null)
-  const navigate = useNavigate()
-  useEffect(() => {
-    const move = (e: PointerEvent) => {
-      if (tip.current) tip.current.style.transform = `translate(${e.clientX + 18}px, ${e.clientY + 18}px)`
-    }
-    /* ม่านเมฆเริ่มถมแล้ว = พ้นตัวละคร — ป้ายไม่ค้างลอยทับม่าน และคลิกทะลุม่านไม่พาไปหน้า About */
-    const past = () => window.scrollY / Math.max(1, window.innerHeight) > 0.42
-    const onAbout = (e: Event) => {
-      const d = (e as CustomEvent<{ on: boolean; open?: boolean }>).detail
-      if (tip.current) tip.current.dataset.on = String(d.on && !past())
-      if (d.open && !past()) navigate('/about')
-    }
-    const onScroll = () => {
-      if (past() && tip.current) tip.current.dataset.on = 'false'
-    }
-    window.addEventListener('pointermove', move, { passive: true })
-    window.addEventListener('hero-about', onAbout)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('hero-about', onAbout)
-      window.removeEventListener('scroll', onScroll)
-    }
-  }, [navigate])
-  return (
-    <div ref={tip} data-on="false" className="v3-about-tip" aria-hidden>
-      <span className="v3-about-tip-dot" />
-      About me
-      <svg width="12" height="12" viewBox="0 0 13 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M1 6h11M7.5 1.5 12 6l-4.5 4.5" />
-      </svg>
-    </div>
-  )
-}
 
 export function Portfolio2026FinalPage() {
   const [onHero, setOnHero] = useState(true)
@@ -908,11 +899,17 @@ export function Portfolio2026FinalPage() {
 
       {/* เคอร์เซอร์นำสายตา — ชั้นเดียวทั้งหน้า ต้องอยู่นอก section ทุกอัน ไม่งั้นข้ามจอไม่ได้ */}
       <CursorGuideLayer />
+      {/* เคอร์เซอร์ของผู้ชม: ลูกศร/มือขาว + ป้าย You แบบแอปทำงานร่วมกัน (ref plnty.app) */}
+      <PlayerCursorAfterGate />
 
-      {/* ฟองเดินทาง (BubbleTraveler) + เรื่องเครื่อง (WorkStory) ถอดออกตอน What I do เป็นแบบสเกต — ดูหมายเหตุที่ import */}
+      {/* ฟองคำพูดของหัวเรื่องเดินทางลงไปเปิด What I do — ชั้นเหนือม่านเมฆ (ดู BubbleTraveler) */}
+      <BubbleTraveler />
+      {/* งานที่เข้ามาไม่หยุด → พอร์ทัล → มือถือ — ต่อจาก "Here is what I do" ในฟองนั้น (ดู WorkStory) */}
+      <WorkStory />
 
       <TopBar />
-      <HeroAboutTip />
+      {/* tooltip About me ย้ายไปอยู่กับเคอร์เซอร์ (components/PlayerCursor — ป้ายสไตล์เดียวกับ You) · คลิกตัวละคร = ไปหน้า About */}
+      <HeroAboutNav />
       {/* ราวจุดนำสายตา (AnchorNav แบบ atlassian) ถอดออกจากหน้านี้ — เก็บไว้ใช้ในหน้ารายละเอียดงาน */}
 
       {/* ── จอ 1: หัวเรื่อง ──────────────────────────────────────────────
@@ -1076,7 +1073,7 @@ export function Portfolio2026FinalPage() {
 
       {/* จอ What I do = ฉากมือชูจอ (sections/handcompose) พร้อมจังหวะเปิดตัวตอนเลื่อนเข้าจอ
           จอเดิม (ตัวละครในกรอบ + วงเล็บส้ม) ยังอยู่ที่ sections/whatidoscroll — สลับกลับได้ที่ import */}
-      <SkateStory id="what-i-do" />
+      <SkyStory id="what-i-do" />
       {/* ปุ่มค้นหาในฟองคำพูดยืดตัวมาเป็นหน้าต่างพอร์ทัลของจอนี้ (ดู hero/MacWindow) */}
       <WhatIDoCard id="what-i-do-windows" />
 

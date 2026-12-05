@@ -156,7 +156,7 @@ const BOX_ONE = new THREE.Box3()
  * กล่องจึงบานออกกว่าตัวจริงหลายเท่า กรอบภาพเลยกว้างเกินและตัวคนเหลือเนื้อไม่ถึง 10% ของภาพ
  * traverseVisible ตัดกิ่งที่ซ่อนทั้งกิ่งออกให้ ใช้กับกิ่งเดียว (ตัวคน) ราคาเท่าเดิม
  */
-function fitBox(root, out) {
+export function fitBox(root, out) {
   out.makeEmpty()
   root.updateWorldMatrix(true, true)
   root.traverseVisible((o) => {
@@ -335,6 +335,8 @@ export function EchoTrail() {
             uColor: { value: col },
             uAlpha: { value: 1 },
             uSoft: { value: 0.55 },
+            /* 1 = ขอบคมตามรูปตัว (โหมดเวกเตอร์) ไม่ฟุ้ง */
+            uHard: { value: 0 },
           },
           transparent: true,
           premultipliedAlpha: true,
@@ -356,6 +358,7 @@ export function EchoTrail() {
             uniform vec3 uColor;
             uniform float uAlpha;
             uniform float uSoft;
+            uniform float uHard;
             in vec2 vUv;
             out vec4 fragColor;
 
@@ -374,6 +377,10 @@ export function EchoTrail() {
                * แล้วบางลงเรื่อย ๆ จนหมดรอบนอก = ขอบฟุ้งที่สีของชั้นถัดไปแทรกเข้ามาผสมได้
                */
               float a = smoothstep(0.03, 0.6, m) * uAlpha;
+              if (uHard > 0.5) {
+                float fa = fwidth(form);
+                a = smoothstep(0.5 - fa, 0.5 + fa, form) * uAlpha;
+              }
               if (a < 0.004) discard;
               fragColor = vec4(uColor * a, a);
             }
@@ -435,6 +442,7 @@ export function EchoTrail() {
     const t = getTuner()
     const amt = t.etAmt
     const count = Math.min(MAX_ECHO, Math.round(t.etCount))
+    const vecOn = t.flat > 0.5 && t.vector > 0.5
 
     if (!ridePose.live || amt <= 0 || count <= 0) {
       for (const m of echoes.current) if (m) m.visible = false
@@ -493,7 +501,12 @@ export function EchoTrail() {
 
     // ── โผล่หลังไถลจบ ─────────────────────────────────────────────────────
     /** นับเป็น *วินาที* ไม่ใช่ 0..1 เพราะแต่ละใบมีนาฬิกาของตัวเองที่เหลื่อมกัน */
-    const slid = ridePose.p >= 1
+    /**
+     * etHover 1 = โผล่เฉพาะตอนเมาส์ชี้ตัวละคร (ref Joe 2026-12-05) — ชี้แล้วแตกออกจากตัวทีละใบ
+     * ออกแล้วหุบกลับเข้าตัวย้อนลำดับ ด้วยนาฬิกาชุดเดียวกับตอนโผล่หลังไถล (gate)
+     * จอสัมผัสไม่มี hover = ไม่เห็นรอย
+     */
+    const slid = ridePose.p >= 1 && (t.etHover < 0.5 || ridePose.hover)
     /**
      * ไม่รีเซ็ตเป็นศูนย์ทันทีตอนเริ่มไถลใหม่ — ไหลถอยกลับ (เร็วกว่าตอนขึ้นนิดหน่อย) เงาจึงหุบเข้าตัว
      * ทีละใบย้อนลำดับ แทนที่จะหายวับทั้งชุด · เพดานคือจุดที่ทุกแผ่นขึ้นครบแล้ว ไม่สะสมเกินไปเรื่อย ๆ
@@ -635,7 +648,11 @@ export function EchoTrail() {
       if (!m) continue
       /** ตำแหน่งเศษส่วนตามลำดับใบ (0 = ติดตัว) — ชั้นแทรกอยู่ระหว่างใบหลัก */
       const i = j / SUB
-      const on = i <= count - 1
+      /**
+       * โหมดเวกเตอร์ของ hero: เหลือเฉพาะใบหลัก สีเต็มใบเดียวต่อใบ ขอบคม — แถบสีเรียงกัน
+       * ชั้นแทรกระหว่างใบคือตัวที่ทำให้รอยเป็นผืนไล่สี ซึ่งเป็นสิ่งที่ภาพแบนไม่มี
+       */
+      const on = i <= count - 1 && (!vecOn || j % SUB === 0)
       if (!on) {
         m.visible = false
         continue
@@ -681,8 +698,9 @@ export function EchoTrail() {
        * มันจะกลืนใบข้างหลังหมดแล้วเห็นเป็นแผ่นสีเดียว ไม่ใช่การไล่สี
        */
       const base = Math.min(0.999, 0.78 * ga * amt * push * (1 - u * t.etFade))
-      m.material.uniforms.uAlpha.value = 1 - Math.pow(1 - base, 1 / SUB)
+      m.material.uniforms.uAlpha.value = vecOn ? Math.min(1, ga * amt * push) : 1 - Math.pow(1 - base, 1 / SUB)
       m.material.uniforms.uSoft.value = t.etSoft
+      m.material.uniforms.uHard.value = vecOn ? 1 : 0
     }
     invalidate()
   })

@@ -401,6 +401,43 @@ export const DEFAULTS = {
   flatTint: 0.35,
   flatEnv: 0,
   flatTone: 0,
+  /**
+   * โหมดเวกเตอร์แบนของ hero (ref Joe 2026-12-05: ภาพประกอบแบนแบบแอปการ์ตูน) — ทับค่า flat* ข้างบน
+   * เฉพาะในฉาก hero (จอ What I do ยังอ่าน flat* ชุดเดิม)
+   *
+   * ขอบชั้นแสงคม (vecSoft ต่ำ — fwidth ในเชดเดอร์กันหยักให้แล้ว) · เงาเข้มพอเห็นทรงแต่ไม่ดำ
+   * (vecShadow) · เงาไม่อมม่วง สดขึ้นในโทนเดิมแทน (vecSat) · ไฮไลต์บางเป็นแถบเดียว
+   * ฟ้าสองแผ่น + เมฆตัดขอบ (vecSky*, vecCloud*) · ปิด rim เรืองขอบ · เงาซ้อนท้ายตัวเป็นแถบสีขอบคม
+   */
+  /** ปิด (Joe 2026-12-05: "hero ย้อนแสงกลับเป็นก่อน duolingo") — โค้ดยังอยู่ เปิดคืนได้ */
+  vector: 0,
+  /** ฟ้าพิกเซล dither แบบ agentes.chat + interaction — แยกจาก vector (ใช้ได้กับแสงทั้งสองแบบ) */
+  pixSky: 1,
+  /** rim แบบหน้ากากเงาตัว (vecRim*) แทน rimFx — ปิดไว้ แสงก่อน duolingo ใช้ rim ขอบภาพแบบเดิม */
+  charRim: 0,
+  vecEdge: 0.5,
+  vecHiEdge: 1.3,
+  vecSoft: 0.02,
+  vecShadow: 0.74,
+  vecHi: 0.12,
+  vecTint: 0.08,
+  vecSat: 0.35,
+  /** ฟ้าพิกเซล dither (ref agentes.chat): ขนาดช่อง (px จอ) · ตัวคูณความแรงลาย dither · ดาว (สูง = น้อย) */
+  /**
+   * rim ตัวละคร (โหมดเวกเตอร์): แถบสีเรียบเกาะเส้นรอบรูปนอกสุดฝั่งไฟ — ความแรง (screen กับสี rim)
+   * · ความกว้างแถบสูงสุด (px จอ ตรงขอบที่หันเข้าไฟ) · ทิศไฟบนจอ (องศา: 0 ขวา, 90 บน) — หลังขวาบน
+   * ตรงข้ามไฟหลัก rim จึงอยู่ฝั่งเงา ตัดตัวออกจากฉากหลัง ไม่ใช่ซ้ำฝั่งที่สว่างอยู่แล้ว
+   */
+  vecRim: 0.7,
+  vecRimW: 13,
+  vecRimAngle: 40,
+  /** interaction ฟ้าพิกเซล: ความแรงรอยเมาส์ · รัศมีหัวรอย (px จอ) · ความแรง parallax ของชั้นเมฆ */
+  vecWake: 1,
+  vecWakeR: 80,
+  vecPar: 1,
+  vecPx: 3,
+  vecDither: 1,
+  vecStars: 0.975,
   /** แผงไฟนุ่มรอบฉาก (environment) — ตัวที่ให้หน้าตาแบบดินน้ำมัน */
   envIntensity: 0.45,
   exposure: 0.95,
@@ -580,6 +617,8 @@ export const DEFAULTS = {
   etHold: 1,
   /** ความฟุ้ง 0..1 — 0 = ซิลูเอตต์เกือบคม, 1 = กลุ่มสีที่เหลือแค่เค้าตัว (ดู EchoTrail) */
   etSoft: 0.7,
+  /** 1 = รอยเงาโผล่เฉพาะตอนเมาส์ชี้ตัวละคร (ref Joe 2026-12-05) */
+  etHover: 1,
   etDbg: 0,
   pfxAmt: 0,
   pfxSize: 2.6,
@@ -844,7 +883,17 @@ const KEY = 'newhero.tuner.v258'
  * เอาค่าใหม่ไปได้เลย ถ้าต่าง = เขาตั้งไว้เอง เก็บของเขาไว้ (ยกเว้น etSoft ที่หน่วยเปลี่ยน
  * ไปเลย ค่านอกช่วง 0–1 ไม่มีความหมายในหน่วยใหม่)
  */
-const STALE = { etAmt: 0, etCount: 4, etStep: 0.42, etFade: 0.12, etShrink: 0.16, etSoft: 3 }
+const STALE = { etAmt: 0, etCount: 4, etStep: 0.42, etFade: 0.12, etShrink: 0.16, etSoft: 3, vector: 1 }
+
+/**
+ * ค่าเริ่มต้นชุดที่เบราว์เซอร์นี้เห็นครั้งล่าสุด — กฎ "ค่าเริ่มต้นในโค้ดเปลี่ยน = โค้ดชนะ"
+ *
+ * setTuner เก็บ *ทั้งชุด* ลงเครื่อง ขยับสไลเดอร์ตัวเดียวแล้วทุกคีย์ถูกตรึงด้วยค่า ณ ตอนนั้น
+ * พอแก้ค่าเริ่มต้นในโค้ดทีหลัง localhost ของเจ้าของเครื่องยังเห็นค่าเก่า (เคยเกิด: ภาพที่แคปกับจอจริง
+ * ไม่ตรงกัน) · คีย์ที่ค่าเริ่มต้นเปลี่ยนไปจากชุดที่เครื่องนี้เห็นครั้งก่อน จึงทิ้งค่าที่เก็บไว้แล้วใช้ค่าใหม่
+ * คีย์ที่ค่าเริ่มต้นไม่เปลี่ยนยังใช้ค่าที่จูนไว้ตามเดิม
+ */
+const DEFAULTS_SEEN = 'newhero.tuner.defaults'
 
 function load() {
   /**
@@ -857,6 +906,13 @@ function load() {
   if (typeof localStorage === 'undefined') return { ...DEFAULTS }
   try {
     const raw = localStorage.getItem(KEY)
+    let seen = null
+    try {
+      seen = JSON.parse(localStorage.getItem(DEFAULTS_SEEN) || 'null')
+    } catch {
+      seen = null
+    }
+    localStorage.setItem(DEFAULTS_SEEN, JSON.stringify(DEFAULTS))
     if (!raw) return { ...DEFAULTS }
     // เก็บเฉพาะคีย์ที่รู้จัก — ค่าเก่าจากเวอร์ชันก่อนจะได้ไม่ค้างมาเป็นคีย์ผี
     const saved = JSON.parse(raw)
@@ -864,6 +920,7 @@ function load() {
     for (const k of Object.keys(DEFAULTS)) {
       if (typeof saved[k] !== 'number') continue
       if (k in STALE && saved[k] === STALE[k]) continue
+      if (seen && typeof seen[k] === 'number' && seen[k] !== DEFAULTS[k]) continue
       if (k === 'etSoft' && (saved[k] < 0 || saved[k] > 1)) continue
       out[k] = saved[k]
     }

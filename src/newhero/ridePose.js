@@ -29,7 +29,16 @@ export const ridePose = {
   gap: -1,
   span: 1,
   live: false,
+  /** เมาส์ชี้ตัวละครอยู่ (ตั้งจาก onPointerOver/Out ในฉาก hero) — รอยเงาท้ายตัวโผล่เฉพาะตอนนี้ (etHover) */
+  hover: false,
 }
+
+/**
+ * กิ่ง "ตัวคน" ของตัวละคร (userData.echoBody — ตั้งโดย CharBounds ใน NewHeroScene)
+ * rim ของโหมดเวกเตอร์วาดกิ่งนี้เป็นหน้ากากเงาตัว (ดู CameraFX rimBody) · null = ยังไม่โหลด
+ */
+export const charBody = { obj: null }
 
 // ส่องค่าจากข้างนอกได้ตอนพัฒนา (จับจังหวะปากพอร์ทัลกับเอฟเฟกต์ที่ผูกกับมัน)
 if (import.meta.env.DEV) window.__ride = ridePose
+if (import.meta.env.DEV) window.__charBody = charBody

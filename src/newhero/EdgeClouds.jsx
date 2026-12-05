@@ -84,7 +84,7 @@ const OUT_MAT = new THREE.Matrix4()
  * ทุกลูกของทุกก้อนเป็น InstancedMesh ใบเดียว: ลูกกลมใบเดียวกัน วัสดุใบเดียวกัน ต่างกันแค่
  * เมทริกซ์ — แยกเป็น mesh ละใบคือจ่าย draw call ห้าสิบครั้งต่อเฟรมเพื่อภาพเดิมเป๊ะ
  */
-export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff' }) {
+export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff', flat = false }) {
   const inst = useRef()
   /** ลูกทั้งหมดเรียงแบน ๆ พร้อมบอกว่าเป็นของก้อนไหน — ผังคงที่ สุ่มครั้งเดียวจาก seed */
   const lumps = useMemo(
@@ -111,6 +111,12 @@ export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff
           uTop: { value: new THREE.Color(tint) },
           uBot: { value: new THREE.Color('#8fb2de') },
           uShade: { value: 1 },
+          /**
+           * 1 = ภาพเวกเตอร์แบน: สองสีตัดขอบ (ตัวขาว / ท้องฟ้าอ่อน) ไม่มีไล่เฉด ไม่มีขอบสว่าง
+           * ท้องสีเดียวกับท้องเมฆบนฟ้าโหมดเวกเตอร์ (VEC_CLOUD_SHADE ใน NewHeroScene)
+           */
+          uFlat: { value: 0 },
+          uFlatBot: { value: new THREE.Color('#c9e5fb') },
         },
         /**
          * เชดเดอร์ดิบไม่ได้จัดการ instancing ให้เอง — ต้องคูณ instanceMatrix เอง
@@ -149,9 +155,19 @@ export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff
           uniform vec3 uTop;
           uniform vec3 uBot;
           uniform float uShade;
+          uniform float uFlat;
+          uniform vec3 uFlatBot;
           varying vec3 vN;
           varying vec3 vV;
           void main() {
+            if (uFlat > 0.5) {
+              vec3 fn = normalize(vN);
+              /* ท้องเมฆ = ผิวที่หันลงเกินเกณฑ์ (เอียงตามไฟซ้ายบนนิด) — ขอบเกลี่ยแค่ fwidth */
+              float fk = fn.y + fn.x * -0.25;
+              float fa = fwidth(fk);
+              gl_FragColor = vec4(mix(uFlatBot, uTop, smoothstep(-0.3 - fa, -0.3 + fa, fk)), 1.0);
+              return;
+            }
             vec3 n = normalize(vN);
             /* ไฟเฉียงบนซ้ายหน้า — พิกัดสายตา ก้อนจึงได้แสงเท่ากันทุกมุมกล้อง */
             vec3 L = normalize(vec3(-0.42, 0.82, 0.52));
@@ -177,6 +193,7 @@ export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff
   useFrame(({ camera, clock }) => {
     const im = inst.current
     if (!im) return
+    mat.uniforms.uFlat.value = flat ? 1 : 0
     const h = 2 * dist * Math.tan((camera.fov * Math.PI) / 360)
     const w = h * camera.aspect
     const tt = clock.elapsedTime

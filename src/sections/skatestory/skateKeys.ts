@@ -55,35 +55,35 @@ export type Key = {
  * ollie→กลางจอ · across ถึง end อยู่กลางจอพอดี (วัดจุดกลางพิกเซลตัวละครที่ 1920×950: 714→769→798→895→919→962)
  */
 export const BASE_KEYS: Key[] = [
-  /* ก่อนลอยขึ้น: ท่าเดียวกับ POSE จมอยู่ใต้เมฆหน้าพ้นขอบล่าง (ช่วงหัวข้อ — ยังไม่เห็นตัว) */
+  /* ก่อนเข้าฉาก: ท่าเดียวกับ POSE อยู่ต่ำพ้นขอบล่าง (ช่วงหัวข้อ — ยังไม่เห็นตัว) แล้วพุ่งขึ้นเข้าที่ */
   {
     name: 'below', at: 0, hold: 0.22, hero: 0,
-    x: 0, y: -1.9, grow: 1, yaw: -35, pitch: -10, roll: 0,
-    fold: 0, lean: 0, headPitch: -12, headYaw: -0.2, eyes: -1,
-    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
-    board: [0, 150, 0],
-    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: 0.1, y: -0.35, z: 1.6, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
+    x: -0.6, y: -2.5, grow: 1, yaw: -20, pitch: 20, roll: 8,
+    fold: -10, lean: 0, headPitch: 15, headYaw: 0.15, eyes: 0,
+    front: { z: 0.75, y: -1.35 }, back: { z: -0.6, y: -1.15 }, spread: 0.15,
+    board: [0, 160, -8],
+    arm: { aimX: 0.25, aimY: 1, aimZ: 0.15, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.3, mugShY: 0, mugShZ: -0.6, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.3, y: -1.6, z: 1.8, fov: 68, lookX: -0.5, lookY: -0.55, roll: -14, onHead: 1 },
   },
-  /* ref โปสเตอร์ promex: main object big and bold — ตัวใหญ่ขวา มุมกล้องต่ำ เงยหน้ามองขึ้นซ้าย (ทางหัวข้อ/เหรียญ) หัวล้นขอบขวา ตัวจมเมฆ */
+  /* ref (ขี่แผ่นพุ่งกลางฟ้า มุมต่ำ): ยืนบนบอร์ด เข่างอ เอนหลัง แขนชูโบก ก้มหน้ามองกล้อง · กล้องต่ำใกล้เท้าหน้า เลนส์กว้าง (เท้าใหญ่ หัวเล็ก) */
   {
     name: 'pose', at: 0.55, hold: 0, hero: 0,
-    x: 0, y: -0.9, grow: 1, yaw: -35, pitch: -10, roll: 0,
-    fold: 0, lean: 0, headPitch: -12, headYaw: -0.2, eyes: -1,
-    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
-    board: [0, 150, 0],
-    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: 0.1, y: -0.35, z: 1.6, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
+    x: 0, y: -0.9, grow: 1, yaw: -20, pitch: 20, roll: 8,
+    fold: -10, lean: 0, headPitch: 15, headYaw: 0.15, eyes: 0,
+    front: { z: 0.75, y: -1.35 }, back: { z: -0.6, y: -1.15 }, spread: 0.15,
+    board: [0, 160, -8],
+    arm: { aimX: 0.25, aimY: 1, aimZ: 0.15, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.3, mugShY: 0, mugShZ: -0.6, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.3, y: -1.6, z: 1.8, fov: 68, lookX: -0.5, lookY: -0.55, roll: -14, onHead: 1 },
   },
-  /* ค้างองค์ประกอบจนจบช่วงตรึง — กล้องดันเข้านิด หันหน้าตามนิด (ภาพไม่นิ่งตาย) */
+  /* ค้างจนจบช่วงตรึง — ไหลขึ้นขวานิด (กำลังพุ่ง) */
   {
     name: 'end', at: 1, hold: 0, hero: 0,
-    x: 0, y: -0.85, grow: 1, yaw: -35, pitch: -10, roll: 0,
-    fold: 0, lean: 0, headPitch: -12, headYaw: -0.26, eyes: -1,
-    front: { z: 0.1, y: -2.1 }, back: { z: -0.1, y: -2.05 }, spread: 0.1,
-    board: [0, 150, 0],
-    arm: { aimX: 0.15, aimY: -1, aimZ: 0.05, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0, mugShY: 0, mugShZ: -0.2, mugElX: 0, mugElY: 0, mugElZ: 0 },
-    cam: { x: 0.1, y: -0.35, z: 1.56, fov: 34, lookX: -0.55, lookY: 0.05, roll: 8, onHead: 1 },
+    x: 0.08, y: -0.84, grow: 1, yaw: -20, pitch: 20, roll: 8,
+    fold: -10, lean: 0, headPitch: 15, headYaw: 0.15, eyes: 0,
+    front: { z: 0.75, y: -1.35 }, back: { z: -0.6, y: -1.15 }, spread: 0.15,
+    board: [0, 160, -8],
+    arm: { aimX: 0.25, aimY: 1, aimZ: 0.15, elbowX: 0, elbowY: 0, elbowZ: 0.35, aimRotX: 0, aimRotY: 0, aimRotZ: 0, mugShX: 0.3, mugShY: 0, mugShZ: -0.6, mugElX: 0, mugElY: 0, mugElZ: 0 },
+    cam: { x: 0.3, y: -1.6, z: 1.8, fov: 68, lookX: -0.5, lookY: -0.55, roll: -14, onHead: 1 },
   },
 ]
 

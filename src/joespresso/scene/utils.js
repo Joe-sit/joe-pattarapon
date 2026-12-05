@@ -221,6 +221,11 @@ export function makeCelUniforms() {
     celHi: { value: 0.22 },
     /** เงาเอียงไปทางม่วง/น้ำเงินแบบภาพเวกเตอร์ (0 = เงาเป็นสีเนื้อเข้มเฉย ๆ) */
     celTint: { value: 0.35 },
+    /**
+     * ความอิ่มสีของชั้นเงา (ชั้นสว่างได้ครึ่งเดียว) — 0 = เท่าสีเนื้อ
+     * ภาพเวกเตอร์แบนแบบแอปการ์ตูน: เงาคือสีเดิมที่เข้มและ *สด* ขึ้น ไม่ใช่สีเดิมคูณเทา
+     */
+    celSat: { value: 0 },
   }
 }
 
@@ -247,7 +252,7 @@ export function addCel(material, u) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nuniform float celOn;\nuniform float celEdge;\nuniform float celHiEdge;\nuniform float celSoft;\nuniform float celShadow;\nuniform float celLit;\nuniform float celHi;\nuniform float celTint;',
+        '#include <common>\nuniform float celOn;\nuniform float celEdge;\nuniform float celHiEdge;\nuniform float celSoft;\nuniform float celShadow;\nuniform float celLit;\nuniform float celHi;\nuniform float celTint;\nuniform float celSat;',
       )
       .replace(
         anchor,
@@ -265,6 +270,8 @@ export function addCel(material, u) {
           '  float celH = smoothstep(celHiEdge - celAA, celHiEdge + celAA, celR);',
           '  vec3 celSh = diffuseColor.rgb * celShadow * mix(vec3(1.0), vec3(0.86, 0.80, 1.14), celTint);',
           '  vec3 celLt = diffuseColor.rgb * celLit;',
+          '  celSh = max(mix(vec3(dot(celSh, celW)), celSh, 1.0 + celSat), 0.0);',
+          '  celLt = max(mix(vec3(dot(celLt, celW)), celLt, 1.0 + celSat * 0.5), 0.0);',
           /**
            * ไฮไลต์ = สีเนื้ออ่อนขึ้น ไม่ใช่ผสมไปหาขาว — ผสมหาขาวทำให้ของสีเข้ม (ผมดำ, บอร์ดเขียวเข้ม)
            * กลายเป็นเทา เพราะอัตราส่วนแสง/สีเนื้อของสีเข้มพุ่งสูงจาก specular กับ rim ที่ไม่ได้
@@ -284,7 +291,7 @@ export function addCel(material, u) {
       )
   }
   const prevKey = material.customProgramCacheKey
-  material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : ''}|cel`
+  material.customProgramCacheKey = () => `${prevKey ? prevKey.call(material) : ''}|cel2`
   return material
 }
 

@@ -5,7 +5,7 @@ import { makeRandom, useDisposable } from '@/joespresso/scene/utils'
 import { CYL, FOLIAGE_MATS, LUMPS, lumpMaterial, SPHERE } from './foliage'
 import { outBack } from './intro'
 import { ridePose } from './ridePose'
-import { getTuner } from './tuner'
+import { getTuner, useTuner } from './tuner'
 
 /**
  * ทิวทัศน์ในพอร์ทัล — เนินหญ้า ทางเดิน กังหันลม ตาม ref
@@ -29,11 +29,20 @@ export const SKY_STOPS = [
   [0, SKY_TOP],
   [1, SKY_LOW],
 ]
+/** โหมดเวกเตอร์ของ hero: สองแถบตัดขอบ (จุดสีซ้ำตำแหน่งเดียวกัน = ขอบคมใน canvas gradient) */
+export const SKY_STOPS_VEC = [
+  [0, SKY_TOP],
+  [0.58, SKY_TOP],
+  [0.58, '#b4e2f7'],
+  [1, '#b4e2f7'],
+]
 const SUN = '#f7c04a'
 const CLOUD = '#fbfdfb'
 const GRASS_HIGH = '#79c93a'
 const GRASS_MID = '#4aa622'
 const GRASS_LOW = '#28791b'
+/** เขียวเดียวของโหมดเวกเตอร์ — ระหว่าง MID กับ HIGH (เงาของ cel จะกดลงเองบนด้านที่หันหนีไฟ) */
+const GRASS_VEC = '#5cb82c'
 const PATH_COL = '#ece5d8'
 const TURBINE_COL = '#f4faf6'
 
@@ -143,9 +152,22 @@ function Terrain() {
     return g
   }, [])
   useDisposable(geo)
+  /**
+   * โหมดเวกเตอร์ของ hero: ทิ้งสีจุดยอด (ไล่เนียนตามความสูง) เหลือเขียวสีเดียว
+   * ให้ cel ตัดเงาตามความลาดของเนินเอง = เนินสีเรียบมีด้านเงาขอบคมแบบภาพประกอบแบน
+   * key บังคับวัสดุใหม่ — vertexColors เปลี่ยนแล้วต้องคอมไพล์ shader ใหม่
+   */
+  const tv = useTuner()
+  const vec = tv.flat > 0.5 && tv.vector > 0.5
   return (
     <mesh geometry={geo}>
-      <meshStandardMaterial vertexColors roughness={0.95} metalness={0} />
+      <meshStandardMaterial
+        key={vec ? 'vec' : 'grad'}
+        vertexColors={!vec}
+        color={vec ? GRASS_VEC : '#ffffff'}
+        roughness={0.95}
+        metalness={0}
+      />
     </mesh>
   )
 }

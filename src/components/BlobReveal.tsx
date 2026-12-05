@@ -1,4 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
+import { PIX_SKY_GLSL, pixSkyTime } from '@/newhero/pixelSky'
+import { getTuner } from '@/newhero/tuner'
 
 /**
  * ม่านของด่านโหลดเป็นเชดเดอร์ตัวเดียว — เปิดทุกชั้นด้วยหน้ากาก ไม่มีการจางทั้งแผ่นเลย
@@ -11,7 +13,11 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
  * ของเดิมจึงจางทั้งแผ่นตอนท้าย ซึ่งเห็นเป็นภาพซ้อน (ฟ้าจริงมีเมฆลายจุดกับพื้น ฟ้าจำลองไม่มี)
  * ไล่สีทอดตามค่า CSS เดิมของด่าน (SKY ใน Final2026Gate) ทุกตัวเลข + dither กันแถบสี
  *
- * ผู้เรียกตัดกรอบมุมมนของการ์ดด้วย CSS เอง (นอกกรอบคือขาวของหน้า) · ครึ่งความละเอียด — ภาพฟุ้งทั้งภาพ
+ * ฟ้าพิกเซล (pixSky ของฉาก hero เปิด): วาดสูตรเดียวกับฟ้าของฉากเป๊ะ (newhero/pixelSky) ที่ความละเอียด px ของ CSS
+ * — ตอนฉากไหลออกจากปากบาน ฟ้านอกรูกับในรูเป็นพิกเซลชุดเดียวกัน เห็นฟ้าชั้นเดียว (Joe 2026-12-05)
+ * ฉากคูณ exposure ก่อนแปลง sRGB (CameraFX) ที่นี่จึงคูณตาม · ไม่มีรอยเมาส์/parallax/ดาว — ฉากเองก็ยังไม่เปิดสามอย่างนี้จนเปิดฉากเสร็จ
+ *
+ * ผู้เรียกตัดกรอบมุมมนของการ์ดด้วย CSS เอง (นอกกรอบคือขาวของหน้า) · ฟ้าไล่สีเดิมวาดครึ่งความละเอียด — ภาพฟุ้งทั้งภาพ
  * วาดเฉพาะตอนสั่ง set() · ไม่มี WebGL → set() คืน false ผู้เรียกตกไปใช้ทางเดิม (div ฟ้า + จาง)
  */
 export type BlobRevealHandle = {
@@ -38,7 +44,13 @@ precision highp float;
 uniform vec2 uRes;
 uniform float uQ;
 uniform vec4 uWin[${WINS}];
+uniform float uPix;
+uniform float uPx;
+uniform float uT;
+uniform float uDith;
+uniform float uExp;
 varying vec2 vUv;
+${PIX_SKY_GLSL}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 float noise(vec2 p) {
@@ -87,9 +99,17 @@ void main() {
   float R = mix(0.0, 1.5 * max(1.0, uRes.x / H), g * g);
   float soft = 0.06 + 0.08 * g;
   float inSky = 1.0 - smoothstep(R - soft, R, r);
-  vec3 col = mix(vec3(1.0), sky(px), inSky);
-  /* dither ±1 ระดับสี — ไล่สียาวทั้งจอไม่เป็นแถบ */
-  col += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+  vec3 sk;
+  if (uPix > 0.5) {
+    /* ช่องนับเป็น px ของ CSS จากมุมซ้ายบน — แคนวาสนี้วาดที่ px ของ CSS พอดี (RES 1 ตอนฟ้าพิกเซล) */
+    vec3 v = ps_sky(floor(px / uPx), uPx, uRes.y, uT, vec2(0.0), uDith);
+    sk = ps_toSRGB(clamp(pow(clamp(v, 0.0, 1.0), vec3(2.2)) * uExp, 0.0, 1.0));
+  } else {
+    sk = sky(px);
+    /* dither ±1 ระดับสี — ไล่สียาวทั้งจอไม่เป็นแถบ */
+    sk += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
+  }
+  vec3 col = mix(vec3(1.0), sk, inSky);
 
   /* ขั้นที่ 2: รูบานออกจากปากบานแต่ละใบ — รวมกันด้วย max (ซ้อนกันไม่กลับเป็นทึบ) */
   float diag = length(uRes);
@@ -143,13 +163,23 @@ export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProper
     const uRes = gl.getUniformLocation(prog, 'uRes')
     const uQ = gl.getUniformLocation(prog, 'uQ')
     const uWin = gl.getUniformLocation(prog, 'uWin')
+    const uPix = gl.getUniformLocation(prog, 'uPix')
+    const uPx = gl.getUniformLocation(prog, 'uPx')
+    const uT = gl.getUniformLocation(prog, 'uT')
+    const uDith = gl.getUniformLocation(prog, 'uDith')
+    const uExp = gl.getUniformLocation(prog, 'uExp')
     const win = new Float32Array(WINS * 4)
     api.current = (q, wins) => {
-      const w = Math.max(1, Math.round(el.clientWidth * RES))
-      const h = Math.max(1, Math.round(el.clientHeight * RES))
+      const t = getTuner()
+      const pix = t.pixSky > 0.5
+      const res = pix ? 1 : RES
+      const w = Math.max(1, Math.round(el.clientWidth * res))
+      const h = Math.max(1, Math.round(el.clientHeight * res))
       if (el.width !== w || el.height !== h) {
         el.width = w
         el.height = h
+        /* ฟ้าพิกเซลวาดที่ px ของ CSS — จอความละเอียดสูงขยายแบบ pixelated ขอบช่องจึงคมเท่าฟ้าของฉาก */
+        el.style.imageRendering = pix ? 'pixelated' : ''
       }
       /* px ของจอ → px ของแคนวาส (y ลงเหมือนกัน — เชดเดอร์คิดแบบ CSS) */
       const k = w / Math.max(1, el.clientWidth)
@@ -159,6 +189,11 @@ export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProper
       gl.uniform2f(uRes, w, h)
       gl.uniform1f(uQ, q)
       gl.uniform4fv(uWin, win)
+      gl.uniform1f(uPix, pix ? 1 : 0)
+      gl.uniform1f(uPx, Math.max(1, t.vecPx))
+      gl.uniform1f(uT, pixSkyTime(t.skyCloudDrift))
+      gl.uniform1f(uDith, t.vecDither)
+      gl.uniform1f(uExp, t.exposure)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)

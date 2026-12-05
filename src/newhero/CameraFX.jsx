@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { devK } from './devMode'
@@ -55,6 +55,13 @@ const FRAG = /* glsl */ `
   uniform vec3 uRimL;
   uniform vec2 uProj;
   uniform float uNight;
+  /**
+   * rim แบบภาพประกอบ (โหมดเวกเตอร์ของ hero) — ใช้แทน rimGlow เมื่อ uMaskOn = 1
+   * uMask = เงาตัวละครล้วน วาดด้วยกล้องเดียวกับฉาก (MSAA ขอบเนียน) · uMaskMix = ผสมสี rim เข้าผิวแค่ไหน
+   */
+  uniform sampler2D uMask;
+  uniform float uMaskOn;
+  uniform float uMaskMix;
 
   /**
    * แปลง linear -> sRGB เอง
@@ -202,6 +209,27 @@ const FRAG = /* glsl */ `
     return glow * mix(1.0, facing, uRimShade);
   }
 
+  /**
+   * rim จากหน้ากากเงาตัว — แถบสีเรียบเกาะ *เส้นรอบรูปนอกสุด* ฝั่งที่หันเข้าไฟ
+   *
+   * แบบตรวจความลึก (rimGlow) ตัดเป็นแถบคมแล้วใช้ไม่ได้ (ลองมาแล้ว 2026-12-05): ความลึกไม่ได้ลบรอยหยัก
+   * แถบจึงเป็นขั้นบันได กว้างเท่ากันตลอดเหมือนสติกเกอร์ตกขอบ และติดขอบในตัวด้วย (ใต้คาง ตะเข็บกางเกง)
+   *
+   * ที่นี่: พิกเซลที่อยู่ในตัว (m0) แต่ห่างจากขอบไม่ถึง uRimW px *ในทิศไฟ* = แถบ
+   * ความกว้างจริงจึงเท่ากับ uRimW × cos(มุมระหว่างทิศไฟกับแนวตั้งฉากขอบ) — หนาตรงขอบที่หันเข้าไฟ
+   * แล้วเรียวหายเองตรงขอบที่ขนานกับไฟ · สุ่มทิศเดียว (เคยสุ่มสามทิศ ±25° ให้ปลายมน แต่แถบแคบลงเหลือ
+   * ราวครึ่งของที่ตั้ง อ่านเป็นเส้นตัดขอบ ไม่ใช่แสง)
+   * หน้ากากผ่าน MSAA มาแล้ว ตัดที่ครึ่งหนึ่งแล้วเกลี่ยแค่ fwidth = ขอบคมและเนียนทั้งสองฝั่งของแถบ
+   */
+  float maskRim(vec2 uv) {
+    float m0 = texture2D(uMask, sc(uv)).r;
+    if (m0 < 0.002) return 0.0;
+    float o = texture2D(uMask, sc(uv + uRimDir * uTexel * uRimW)).r;
+    float b = m0 * (1.0 - o);
+    float aa = max(fwidth(b) * 0.75, 0.03);
+    return smoothstep(0.5 - aa, 0.5 + aa, b);
+  }
+
   void main() {
     vec2 uvG = warp(vUv, uFish);
     // นอกกรอบภาพ = ไม่มีข้อมูลให้สุ่ม คืนความโปร่งไป ไม่ใช่ยืดขอบให้เป็นริ้ว
@@ -220,10 +248,19 @@ const FRAG = /* glsl */ `
     // ความทึบของฉาก — ผ้าใบโปร่ง (hero แบบการ์ด) ที่ว่างต้องโปร่งตาม ไม่ใช่ดำ
     float alpha = texture2D(uTex, sc(uvG)).a;
     if (uRim > 0.0001) {
-      // ผสมแบบ screen ไม่ใช่บวกตรง ๆ — ที่สว่างอยู่แล้วไม่กลายเป็นขาวตัน เนื้อสียังอยู่
-      vec3 r = uRimColor * (rimGlow(uvG) * uRim);
-      col = 1.0 - (1.0 - col) * (1.0 - clamp(r, 0.0, 1.0));
-      alpha = max(alpha, clamp(max(r.r, max(r.g, r.b)), 0.0, 1.0));
+      if (uMaskOn > 0.5) {
+        /**
+         * แถบสีเรียบ ผสมแบบ screen กับสี rim — ผิวสว่างขึ้นในโทนเดิม (ผิวได้พีชสว่าง ยีนส์ได้ฟ้าสว่าง ผมดำได้ฟ้าเทา)
+         * เคยใช้ mix เข้าหาสี rim ตรง ๆ: ผิว/เสื้อสีอ่อนกลายเป็นเทาหม่น อ่านเป็นเส้นตัดขอบ ไม่ใช่แสง
+         */
+        vec3 rc = uRimColor * clamp(maskRim(uvG) * uMaskMix, 0.0, 1.0);
+        col = 1.0 - (1.0 - col) * (1.0 - rc);
+      } else {
+        // ผสมแบบ screen ไม่ใช่บวกตรง ๆ — ที่สว่างอยู่แล้วไม่กลายเป็นขาวตัน เนื้อสียังอยู่
+        vec3 r = uRimColor * (rimGlow(uvG) * uRim);
+        col = 1.0 - (1.0 - col) * (1.0 - clamp(r, 0.0, 1.0));
+        alpha = max(alpha, clamp(max(r.r, max(r.g, r.b)), 0.0, 1.0));
+      }
     }
     // uTone 0 = ไม่ tone map (โหมดแบน) แค่คูณ exposure แล้วตัดที่ 1
     col = uTone > 0.5 ? acesFilmic(col) : clamp(col * uExposure, 0.0, 1.0);
@@ -239,6 +276,43 @@ const FRAG = /* glsl */ `
     gl_FragColor = vec4(toSRGB(col), alpha);
   }
 `
+
+
+const MASK_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false })
+const CLEAR_C = new THREE.Color()
+
+/**
+ * วาดหน้ากากเงาตัว: กิ่งตัวละครด้วยกล้องหลัก สีขาวล้วน ลงบัฟเฟอร์หน้ากาก
+ *
+ * วาดกิ่งตรง ๆ (gl.render(กิ่ง, กล้อง)) ไม่ได้ใช้ overrideMaterial — overrideMaterial ใช้ได้เมื่อรากเป็น Scene
+ * เท่านั้น และย้ายกิ่งไปเข้า Scene ชั่วคราวไม่ได้ (ริกกำลังขยับอยู่) จึงสลับวัสดุทีละเมชแล้วคืน
+ * (ทางเดียวกับ EchoTrail) · วาดหลังฉากหลัก matrixWorld ทุกชิ้นจึงเป็นของเฟรมนี้แล้ว
+ * รายชื่อเมชไล่ใหม่ทุก 30 เฟรม — Mascot สลับ/เพิ่มชิ้นหลังโหลด (มือ หน้า รองเท้า)
+ */
+function drawMask(gl, camera, rt, root, list) {
+  gl.setRenderTarget(rt)
+  gl.getClearColor(CLEAR_C)
+  const ca = gl.getClearAlpha()
+  gl.setClearColor(0x000000, 0)
+  gl.clear(true, false, false)
+  if (root) {
+    if (list.root !== root || list.n++ % 30 === 0) {
+      list.root = root
+      list.meshes.length = 0
+      root.traverse((o) => {
+        if (o.isMesh && o.material) list.meshes.push(o)
+      })
+    }
+    const ms = list.meshes
+    for (let i = 0; i < ms.length; i++) {
+      list.mats[i] = ms[i].material
+      ms[i].material = MASK_MAT
+    }
+    gl.render(root, camera)
+    for (let i = 0; i < ms.length; i++) ms[i].material = list.mats[i]
+  }
+  gl.setClearColor(CLEAR_C, ca)
+}
 
 export function CameraFX({
   fish = 0,
@@ -266,6 +340,11 @@ export function CameraFX({
   tone = 1,
   /** ตัวคูณความแรง rim แบบ ref (อ่านทุกเฟรม ไม่ต้อง re-render) — ฉากที่หรี่ทั้งภาพเองต้องหรี่ rim ตาม ไม่งั้นขอบขาวลอยบนความมืด */
   rimK = /** @type {{ current: number } | null} */ (null),
+  /**
+   * rim แบบภาพประกอบ: { obj } = กิ่งตัวละครที่จะวาดเป็นหน้ากาก (อ่านทุกเฟรม — obj โผล่ทีหลังได้)
+   * ให้มาเมื่อไร rim เกาะเฉพาะเส้นรอบรูปของกิ่งนั้น และ rim = สัดส่วนผสมสี (ดู maskRim) · null = rimGlow ทั้งฉาก
+   */
+  rimBody = /** @type {{ obj: THREE.Object3D | null } | null} */ (null),
 }) {
   const { gl, scene, camera, size, viewport } = useThree()
   const self = useRef()
@@ -309,6 +388,22 @@ export function CameraFX({
     return t
   }, [size.width, size.height, dpr])
 
+  /**
+   * หน้ากากเงาตัวละคร (rimBody) — ขนาดเท่าบัฟเฟอร์หลัก สีขาวล้วนบนดำ ไม่มีบัฟเฟอร์ความลึก (ต้องการแค่
+   * รูปรวมของตัว ไม่สนว่าชิ้นไหนบังชิ้นไหน) · MSAA 4 = ขอบหน้ากากเนียน แถบ rim จึงไม่หยัก
+   * จองเฉพาะตอนมี rimBody — ฉากอื่นที่ใช้ CameraFX ไม่จ่ายหน่วยความจำนี้
+   */
+  const hasBody = !!rimBody
+  const maskRT = useMemo(() => {
+    if (!hasBody) return null
+    const t = new THREE.WebGLRenderTarget(target.width, target.height, { depthBuffer: false, samples: 4 })
+    t.texture.minFilter = THREE.LinearFilter
+    t.texture.magFilter = THREE.LinearFilter
+    return t
+  }, [hasBody, target])
+  useEffect(() => () => maskRT?.dispose(), [maskRT])
+  const maskList = useRef({ root: null, meshes: [], mats: [], n: 0 })
+
   /** ฉากของ quad แยกจากฉากหลัก — ถ้าอยู่ในฉากเดียวกันมันจะถูกวาดลงบัฟเฟอร์ตัวเองด้วย */
   const post = useMemo(() => {
     const s = new THREE.Scene()
@@ -349,6 +444,9 @@ export function CameraFX({
         uRimShade: { value: 0.7 },
         uRimL: { value: new THREE.Vector3(0, 1, 0) },
         uProj: { value: new THREE.Vector2(1, 1) },
+        uMask: { value: null },
+        uMaskOn: { value: 0 },
+        uMaskMix: { value: 0 },
       },
     })
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat))
@@ -403,12 +501,16 @@ export function CameraFX({
     m.uRimL.value.set(m.uRimDir.value.x, m.uRimDir.value.y, -rimBack).normalize()
     const tanHalf = Math.tan((camera.fov * Math.PI) / 360)
     m.uProj.value.set(tanHalf * camera.aspect, tanHalf)
+    m.uMaskOn.value = maskRT ? 1 : 0
+    m.uMaskMix.value = rim * (rimK ? rimK.current : 1)
+    m.uMask.value = maskRT ? maskRT.texture : null
 
     // ซ่อนตัวเองไว้ก่อน ไม่ให้กลุ่มว่าง ๆ นี้ไปโผล่ในบัฟเฟอร์
     if (self.current) self.current.visible = false
     gl.setRenderTarget(target)
     gl.clear()
     gl.render(scene, camera)
+    if (maskRT) drawMask(gl, camera, maskRT, rim > 0 ? rimBody.obj : null, maskList.current)
     gl.setRenderTarget(null)
     gl.clear()
     gl.render(post.scene, post.cam)

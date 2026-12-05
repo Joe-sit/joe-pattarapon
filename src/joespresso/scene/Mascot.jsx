@@ -1086,9 +1086,16 @@ export function Mascot({
         // ความด้านตามวัสดุจริง ไม่ใช่ 1 เหมาเข่ง: ผมมันเงา ผิวคนกึ่งด้าน ผ้าเสื้อด้านสุด
         // — แสง key เดียวกันจะอ่านต่างกันตามเนื้อวัสดุ ตัวละครมีมิติขึ้นทั้งตัว
         const hex = hexOf(src)
-        m.roughness =
-          hex === HEX.hair ? 0.42 : hex === HEX.skin || hex === HEX.neck ? 0.6 : 0.88
-        m.metalness = 0
+        /**
+         * เฉพาะ standard — ตั้ง roughness ให้ MeshBasicMaterial (ลูกตาเดิมของ GLB) คือสร้างคีย์ผีขึ้นมา
+         * แล้ว Gloss (โหมดแบนของ hero) เห็นคีย์นั้นเป็น "วัสดุมีแสง" ฉีด cel เข้าไป shader คอมไพล์ไม่ผ่าน
+         * (totalEmissiveRadiance ไม่มีใน basic) — สองข้อผิดพลาดทุกครั้งที่ฉากอุ่น shader
+         */
+        if (m.isMeshStandardMaterial) {
+          m.roughness =
+            hex === HEX.hair ? 0.42 : hex === HEX.skin || hex === HEX.neck ? 0.6 : 0.88
+          m.metalness = 0
+        }
         // rim เฉพาะ standard material: shader ใช้ normal/vViewPosition ซึ่ง MeshBasicMaterial ไม่มี
         // ถ้าฉีดใส่ shader จะ compile ไม่ผ่าน แล้ว mesh นั้นจะไม่ถูกวาดเลย (แต่ยังทอดเงาได้)
         // — ลูกตาเป็น MeshBasicMaterial ชิ้นเดียวในโมเดล จึงหายไปทั้งคู่

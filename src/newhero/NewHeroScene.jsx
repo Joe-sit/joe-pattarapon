@@ -1,6 +1,6 @@
 import { FrameCap } from '@/lib/FrameCap'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, invalidate, useFrame, useThree } from '@react-three/fiber'
 import { Grid, MeshTransmissionMaterial, PerformanceMonitor } from '@react-three/drei'
 import * as THREE from 'three'
 import { Mascot } from '@/joespresso/scene/Mascot'
@@ -13,7 +13,7 @@ import { Palette } from './palette'
 import { heroCursor } from '@/cursorguide/heroCursor'
 import { HeroLights } from './heroLights'
 import { SpaceBackdrop, Planets } from './Space'
-import { Landscape, SKY_STOPS } from './Landscape'
+import { Landscape, SKY_STOPS, SKY_STOPS_VEC } from './Landscape'
 import { StackedWindows } from './StackedWindows'
 import { Tetris } from './Tetris'
 import { CameraFX } from './CameraFX'
@@ -34,7 +34,8 @@ import { setNewHeroReady } from './ready'
 import { Entrance, entranceBlend, entranceSample, entranceU } from './Entrance'
 import { portalRide } from './portalRide'
 import { entranceLift } from './entranceLift'
-import { ridePose } from './ridePose'
+import { charBody, ridePose } from './ridePose'
+import { PIX_SKY_GLSL, pixSkyTime } from './pixelSky'
 import { cruiseGrow, cruisePull, useSceneOn } from './scrolly'
 import { WarmShaders } from '@/lib/WarmShaders'
 
@@ -660,6 +661,7 @@ export function Gloss({ on, rough, env, cel, children }) {
       celU.celLit.value = cel.lit
       celU.celHi.value = cel.hi
       celU.celTint.value = cel.tint
+      celU.celSat.value = cel.sat ?? 0
     }
     /**
      * ทุก 2 เฟรม (ไม่ใช่ 6) — ตัวละครโหลดทีหลัง วัสดุที่โผล่ใหม่ต้องได้ cel ก่อนถูก compile
@@ -675,8 +677,10 @@ export function Gloss({ on, rough, env, cel, children }) {
          * ค่าจริงไว้ใน uniform `_transmission` — เช็คแค่ m.transmission จึงหลุด แล้วแก้วโดน
          * roughness 1 + cel ทับ กลายเป็นฝ้าขาวเม็ด ๆ ทั้งก้อน
          */
+        /* เช็คชนิดวัสดุ ไม่ใช่ 'roughness' in m — ใครเผลอตั้ง roughness ให้ MeshBasicMaterial ก็ได้คีย์นั้นมา
+           แล้ว cel ถูกฉีดเข้า basic ซึ่งคอมไพล์ไม่ผ่าน (เคยเกิดกับลูกตาเดิมของ GLB ใน Mascot) */
         if (
-          !('roughness' in m) ||
+          !m.isMeshStandardMaterial ||
           m.isMeshTransmissionMaterial ||
           m.uniforms?._transmission ||
           (m.transmission ?? 0) > 0
@@ -700,6 +704,28 @@ export function Gloss({ on, rough, env, cel, children }) {
     })
   })
   return <group ref={g}>{children}</group>
+}
+
+/**
+ * หากิ่ง "ตัวคน" (userData.echoBody — กิ่งเดียวกับที่รอยเงาถ่าย) ใส่ charBody ให้ rim ของโหมดเวกเตอร์
+ * วาดเป็นหน้ากากเงาตัว · ตัวละครโหลดทีหลัง จึงลองหาซ้ำทุก 30 เฟรมจนเจอ และหาใหม่ถ้ากิ่งหลุดจากฉาก
+ */
+function CharBounds() {
+  const n = useRef(0)
+  const { scene } = useThree()
+  useEffect(() => () => {
+    charBody.obj = null
+  }, [])
+  useFrame(() => {
+    if (n.current++ % 30 !== 0) return
+    if (charBody.obj && charBody.obj.parent) return
+    let body = null
+    scene.traverse((o) => {
+      if (!body && o.userData?.echoBody) body = o
+    })
+    charBody.obj = body
+  })
+  return null
 }
 
 function Clay({ on, children }) {
@@ -844,12 +870,37 @@ const SKY_HAZE = new THREE.Color('#cfe9f9')
 const SKY_SUN = new THREE.Color('#fff6e2')
 const SKY_CLAY_TOP = new THREE.Color(CLAY_BG_TOP)
 const SKY_CLAY_BOT = new THREE.Color(CLAY_BG_BOT)
+/**
+ * ฟ้าโหมดเวกเตอร์ = ฟ้าพิกเซล dither (ref Joe 2026-12-05: agentes.chat)
+ *
+ * ไล่สีน้ำเงินเข้มบน → ฟ้าอ่อนล่าง (ห้าจุดสีตามแบบ บนลงล่าง) คิดเป็นช่องพิกเซลใหญ่ (vecPx px จอ
+ * ต่อช่อง = canvas ความละเอียด 1/3 ที่ขยายแบบ pixelated ของแบบ) แล้วบวกลาย Bayer 4×4 ทับ
+ * ความแรงของลาย *ไม่เท่ากันทั้งผืน* — วัดจากพิกเซลของแบบตรง ๆ: บนสุดแกว่ง ~14 หน่วยสี (จาก 255)
+ * บางย่านเรียบสนิท ฝั่งเมฆล่างแกว่ง ~30 — ลายจึงเป็นตัววาดเมฆ ไม่ใช่ฟิลเตอร์ทั้งจอ
+ * แถบเมฆซ้อนกันเป็นชั้น ขอบโค้งคมแบบขั้นบันไดพิกเซล · จุดดาวขาววิบวับประปรายกลางฟ้า
+ */
+const RES = new THREE.Vector2()
+/**
+ * รอยเมาส์บนฟ้าพิกเซล (ref Joe 2026-12-05: interaction ที่ sky bg แบบ 1 + 2)
+ * จุดรอย = ตำแหน่งเมาส์ย้อนหลัง (พิกัดจอ ใหม่สุดก่อน) เก็บเมื่อเมาส์ขยับเกิน WAKE_STEP px · อายุ WAKE_LIFE วินาที
+ * ช่องที่ 0 ของยูนิฟอร์มคือ "หัว" = เมาส์ตอนนี้ ที่เหลือคือรอยที่จางตามอายุ
+ */
+const WAKE_N = 12
+const WAKE_STEP = 10
+const WAKE_LIFE = 0.85
+
+/**
+ * สี rim ของโหมดเวกเตอร์ — ฟ้าเย็นจากท้องฟ้า (ไฟหลักอุ่นจากซ้ายหน้า rim อยู่ฝั่งตรงข้ามเป็นไฟเย็น)
+ */
+const VEC_RIM = '#cfeeff'
 
 /**
  * clip: ตัดฟ้าให้อยู่ในการ์ดของ hero แบบการ์ด (ดู ./heroView) — แผ่นฟ้าวางตามกรวยภาพ
  * ซึ่งกล้องย่อลงพอดีการ์ดแล้ว เหลือแค่ตัดส่วนที่เผื่อไว้ 4% กับมุมมนให้ตรงกล่องการ์ด DOM
+ *
+ * vec: ฟ้าพิกเซล dither (สูตรอยู่ที่ ./pixelSky — ใช้ร่วมกับฟ้าของด่านโหลด)
  */
-function Backdrop({ clay, clip = false }) {
+function Backdrop({ clay, clip = false, vec = false }) {
   const t = useTuner()
   const uniforms = useMemo(
     () => ({
@@ -878,6 +929,22 @@ function Backdrop({ clay, clip = false }) {
       uClip: { value: new THREE.Vector4(0, 0, 1, 1) },
       uClipR: { value: -1 },
       /* กรอบบานบนจอ (พิกเซล CSS แกน y ชี้ลง): ศูนย์กลาง xy + ครึ่งกว้าง/สูง zw และรัศมีมุม */
+      uVec: { value: 0 },
+      /* ฟ้าพิกเซล: จุดสี (บนลงล่าง) · ขนาดบัฟเฟอร์ · ขนาดช่อง (px บัฟเฟอร์) · จำนวนขั้นสี · ความถี่ดาว · นาฬิกาวินาที */
+      uRes: { value: new THREE.Vector2(1, 1) },
+      /* ฟ้าพิกเซลคิดเป็น px ของ CSS (ช่องตรงกับฟ้าของด่านโหลดเป๊ะ): บัฟเฟอร์ต่อ CSS · ความสูง CSS · ขนาดช่อง · เวลาแถบเมฆ */
+      uK: { value: 1 },
+      uCssH: { value: 950 },
+      uPxCss: { value: 3 },
+      uSkyT: { value: 0 },
+      uDither: { value: 1 },
+      uStars: { value: 0.975 },
+      uClock: { value: 0 },
+      /* รอยเมาส์: จุด (x, y พิกเซลบัฟเฟอร์, ชีวิต 0..1) · รัศมีหัว (px บัฟเฟอร์) · ความแรง · parallax (เมาส์กรองนุ่ม −1..1) */
+      uTrail: { value: Array.from({ length: WAKE_N }, () => new THREE.Vector3()) },
+      uWakeR: { value: 80 },
+      uWake: { value: 1 },
+      uPar: { value: new THREE.Vector2() },
     }),
     [],
   )
@@ -891,6 +958,28 @@ function Backdrop({ clay, clip = false }) {
    */
   const ref = useRef()
   const DIST = 60
+  /** เมาส์ล่าสุด (พิกัดจอ) อยู่ในหน้าต่างไหม และความสว่างของหัวรอยที่กรองแล้ว — ฟังที่ window (เหตุผลเดียวกับ heroPointer) */
+  const ptr = useRef({ x: -1e4, y: -1e4, in: false, on: 0 })
+  const trail = useRef([])
+  useEffect(() => {
+    const unhold = holdHeroPointer()
+    const mv = (e) => {
+      if (e.pointerType === 'touch') return
+      ptr.current.x = e.clientX
+      ptr.current.y = e.clientY
+      ptr.current.in = true
+    }
+    const out = (e) => {
+      if (!e.relatedTarget) ptr.current.in = false
+    }
+    window.addEventListener('pointermove', mv, { passive: true })
+    document.addEventListener('pointerout', out)
+    return () => {
+      unhold()
+      window.removeEventListener('pointermove', mv)
+      document.removeEventListener('pointerout', out)
+    }
+  }, [])
   /**
    * วางแผ่นตอน "กำลังจะวาด" (onBeforeRender) ไม่ใช่ใน useFrame
    *
@@ -911,7 +1000,7 @@ function Backdrop({ clay, clip = false }) {
     const u = m.material.uniforms
     u.uAspect.value = camera.aspect
   }, [])
-  useFrame(({ camera, clock, gl }) => {
+  useFrame(({ camera, clock, gl }, delta) => {
     const m = ref.current
     if (!m) return
     /* อ่านค่าจากแผงจูนในลูปเฟรม ไม่ผ่าน prop — ลากสไลเดอร์แล้วเห็นผลทันทีโดยไม่ reconcile */
@@ -923,6 +1012,10 @@ function Backdrop({ clay, clip = false }) {
     u.uWarm.value = t.skyWarm
     u.uVig.value = t.skyVig
     u.uClay.value = clay ? 1 : 0
+    u.uVec.value = vec ? 1 : 0
+    u.uDither.value = t.vecDither
+    u.uStars.value = t.vecStars
+    u.uClock.value = clock.elapsedTime
     u.uCloud.value = t.skyCloud
     u.uCloudScale.value = t.skyCloudScale
     u.uCloudCut.value = t.skyCloudCut
@@ -942,6 +1035,46 @@ function Backdrop({ clay, clip = false }) {
     const H = gl.domElement.clientHeight
     u.uClip.value.set(heroView.x * k, (H - heroView.y - heroView.h) * k, heroView.w * k, heroView.h * k)
     u.uClipR.value = clip && heroView.on ? heroView.r * k : -1
+    /* ช่องพิกเซลผูกกับ px ของจอ (CSS) ไม่ใช่บัฟเฟอร์ — จอ 2x ได้ช่องขนาดเท่าจอ 1x */
+    u.uPxCss.value = Math.max(1, t.vecPx)
+    u.uSkyT.value = pixSkyTime(t.skyCloudDrift)
+    gl.getDrawingBufferSize(RES)
+    u.uRes.value.copy(RES)
+    u.uK.value = RES.y / Math.max(1, gl.domElement.clientHeight)
+    u.uCssH.value = Math.max(1, gl.domElement.clientHeight)
+    /* ── รอยเมาส์ + parallax (โหมดเวกเตอร์เท่านั้น) ── */
+    if (vec) {
+      const now = clock.elapsedTime
+      const pt = ptr.current
+      const tr = trail.current
+      // หัวสว่างเมื่อเมาส์อยู่ในหน้าต่าง ค่อย ๆ หรี่ตอนออก (ไม่ดับวับ)
+      const dt = Math.min(0.1, delta)
+      pt.on = damp(pt.on, pt.in ? 1 : 0, 0.12, dt)
+      if (pt.in && (!tr.length || Math.hypot(pt.x - tr[0].x, pt.y - tr[0].y) > WAKE_STEP)) {
+        const head = tr.length >= WAKE_N - 1 ? tr.pop() : { x: 0, y: 0, t: 0 }
+        head.x = pt.x
+        head.y = pt.y
+        head.t = now
+        tr.unshift(head)
+      }
+      const rect = gl.domElement.getBoundingClientRect()
+      /* พิกัดรอยเป็น px ของ CSS จากมุมซ้ายบนของแคนวาส — กรอบเดียวกับช่องของฟ้า */
+      const arr = u.uTrail.value
+      arr[0].set(pt.x - rect.left, pt.y - rect.top, pt.on)
+      for (let i = 1; i < WAKE_N; i++) {
+        const q = tr[i - 1]
+        const life = q ? Math.max(0, 1 - (now - q.t) / WAKE_LIFE) * pt.on : 0
+        if (q) arr[i].set(q.x - rect.left, q.y - rect.top, life)
+        else arr[i].z = 0
+      }
+      u.uWakeR.value = t.vecWakeR
+      u.uWake.value = t.vecWake
+      // parallax ไหลตามนุ่ม ๆ (ไม่กระตุกตามเมาส์ทุกพิกเซล) — ค่าเดียวกับกล้องที่ตามเมาส์ (0.06)
+      /* parallax เริ่มหลังเปิดฉาก (คูณ uCloudIn) — ระหว่างด่านโหลดส่งต่อ ฟ้าทั้งสองที่ต้องนิ่งตรงกัน */
+      const pin = u.uCloudIn.value
+      u.uPar.value.x = damp(u.uPar.value.x, heroPointer.x * t.vecPar * pin, 0.06, dt)
+      u.uPar.value.y = damp(u.uPar.value.y, heroPointer.y * t.vecPar * pin, 0.06, dt)
+    }
   })
 
   return (
@@ -983,6 +1116,19 @@ function Backdrop({ clay, clip = false }) {
           uniform float uTime;
           uniform vec4 uClip;
           uniform float uClipR;
+          uniform float uVec;
+          uniform vec2 uRes;
+          uniform float uK;
+          uniform float uCssH;
+          uniform float uPxCss;
+          uniform float uSkyT;
+          uniform float uDither;
+          uniform float uStars;
+          uniform float uClock;
+          uniform vec3 uTrail[${WAKE_N}];
+          uniform float uWakeR;
+          uniform float uWake;
+          uniform vec2 uPar;
           varying vec2 vUv;
 
           /* hash คงที่ต่อพิกเซล — dither ต้องนิ่ง ไม่ใช่สัญญาณรบกวนที่วิ่งทุกเฟรม */
@@ -1031,6 +1177,8 @@ function Backdrop({ clay, clip = false }) {
             return v * (0.969 / sum);
           }
 
+          ${PIX_SKY_GLSL}
+
           void main() {
             /* hero แบบการ์ด: ฟ้าอยู่แค่ในกล่องการ์ด มุมมน (เฟรมภาพสูงเกินการ์ด จึงตัดด้วยพิกัดจอ ไม่ใช่ uv) */
             if (uClipR >= 0.0) {
@@ -1042,6 +1190,65 @@ function Backdrop({ clay, clip = false }) {
               if (sd > 0.0) discard;
             }
             float y = vUv.y;
+
+            /**
+             * ── โหมดเวกเตอร์: ฟ้าพิกเซล dither (ดู VEC_RAMP) ──
+             *
+             * ทุกค่าคิดที่ "กลางช่อง" — พิกเซลในช่องเดียวกันได้สีเดียวกันเป๊ะ ขอบทุกอย่างจึงเป็นขั้นบันได
+             * ขนาดช่อง ไม่ใช่เส้นเนียน (หน้าตาของ canvas ความละเอียดต่ำที่ขยายแบบ pixelated)
+             * ลายบวกในพื้นที่ sRGB (ค่าที่จอแสดง) ไม่ใช่เชิงเส้น — บวกในเชิงเส้นแล้วฝั่งสว่างแกว่งน้อยกว่าที่ตาเห็นในแบบ
+             */
+            if (uVec > 0.5) {
+              /* ช่องนับเป็น px ของ CSS จากมุมซ้ายบน (y ลง) — กรอบเดียวกับฟ้าของด่านโหลด ช่องจึงทับกันพอดี */
+              vec2 cell = floor(vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uK / uPxCss);
+              float h = (cell.y + 0.5) * uPxCss / uCssH;
+              vec3 vs = ps_sky(cell, uPxCss, uCssH, uSkyT, uPar, uDither);
+              /**
+               * รอยพิกเซลตามเมาส์ — หัว (เมาส์ตอนนี้) + ท่อนต่อระหว่างจุดย้อนหลัง (แคปซูล) รัศมีหดตามอายุ
+               * ค่าที่ได้ (0..1) *ไม่ได้* เอาไปไล่สี: ใช้เป็นเกณฑ์ของ Bayer — ช่องติดสว่างก็ต่อเมื่อค่าเกินลำดับ
+               * dither ของช่องนั้น รอยจึงเป็นเม็ดพิกเซลที่บางลง/หลุดหายตามลำดับลายตาราง ไม่ใช่วงแสงเบลอ
+               * สองชั้น: ขอบนอกสว่างนิด แกนกลาง (ค่ายกกำลังสอง) สว่างอีกขั้น
+               */
+              vec2 cc = (cell + 0.5) * uPxCss;
+              vec3 h0 = uTrail[0];
+              float wk = (1.0 - smoothstep(uWakeR * 0.3, uWakeR, length(cc - h0.xy))) * h0.z;
+              for (int i = 0; i < ${WAKE_N - 1}; i++) {
+                vec3 A = uTrail[i];
+                vec3 B = uTrail[i + 1];
+                if (B.z <= 0.0) break;
+                vec2 pa = cc - A.xy;
+                vec2 ba = B.xy - A.xy;
+                float hs = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0.0, 1.0);
+                float lf = mix(A.z, B.z, hs);
+                float rr = uWakeR * (0.2 + 0.8 * lf);
+                wk = max(wk, (1.0 - smoothstep(rr * 0.3, rr, length(pa - ba * hs))) * lf);
+              }
+              /* รอยเริ่มหลังเปิดฉากเหมือน parallax (uCloudIn) */
+              wk *= uWake * uCloudIn;
+              float wb = ps_bayer4(cell + vec2(1.0, 2.0));
+              vs += vec3(0.82, 0.92, 1.0) * (step(wb, wk - 0.03) * 0.06 + step(wb, wk * wk - 0.03) * 0.07);
+              vs = pow(clamp(vs, 0.0, 1.0), vec3(2.2));
+              /**
+               * ดาววิบวับ: หนึ่งดวงต่อกล่อง 9×9 ช่อง (สุ่มว่ามีไหม + ตำแหน่งในกล่อง) — ช่องเดียว
+               * ตอนสว่างจัดแตกแขนเป็นกากบาทหนึ่งช่อง · อยู่ช่วงกลางฟ้า แบบเดียวกับแบบ
+               */
+              vec2 gc = floor(cell / 9.0);
+              float r = hash(gc);
+              /* ดาวใกล้เมาส์: กล่องรอบ ๆ มีดาวถี่ขึ้น และกระพริบแรงจนแตกแขนเป็นกากบาท */
+              float nb = (1.0 - smoothstep(uWakeR * 0.5, uWakeR * 2.4, length((gc * 9.0 + 4.5) * uPxCss - h0.xy))) * h0.z * uWake * uCloudIn;
+              if (r > uStars - nb * 0.1) {
+                vec2 o = floor(vec2(hash(gc + 17.3), hash(gc + 41.9)) * 7.0) + 1.0;
+                vec2 d = abs(cell - (gc * 9.0 + o));
+                float tw = 0.5 + 0.5 * sin(uClock * (1.2 + r * 2.0) + r * 40.0);
+                tw = tw * tw * smoothstep(0.18, 0.4, h) * (1.0 - smoothstep(0.78, 0.92, h)) * uCloudIn;
+                tw = max(tw, nb * (0.55 + 0.45 * sin(uClock * 7.0 + r * 60.0)));
+                float star = (d.x + d.y < 0.5) ? tw : ((d.x + d.y < 1.5 && max(d.x, d.y) < 1.5) ? step(0.55, tw) * 0.55 : 0.0);
+                vs = mix(vs, vec3(1.0), star * 0.9);
+              }
+              vs = mix(vs, mix(uClayBot, uClayTop, y), uClay);
+              gl_FragColor = vec4(vs, 1.0);
+              return;
+            }
 
             /* ไล่ตั้งสี่ช่วง — smoothstep ทุกช่วงไม่ให้เห็นรอยต่อของจุดสี */
             vec3 sky = mix(uHaze, uLow, smoothstep(0.0, 0.42, y));
@@ -1980,7 +2187,10 @@ function WindowWorld({
   stack,
   tetris,
 }) {
-  const skyTex = useMemo(() => gradientTexture(SKY_STOPS), [])
+  const tw = useTuner()
+  /* โหมดเวกเตอร์: ฟ้าในหน้าต่างเป็นสองแถบตัดขอบ ไม่ไล่เนียน (ดู SKY_STOPS_VEC) */
+  const vecSky = tw.flat > 0.5 && tw.vector > 0.5
+  const skyTex = useMemo(() => gradientTexture(vecSky ? SKY_STOPS_VEC : SKY_STOPS), [vecSky])
   useDisposable(skyTex)
 
   return (
@@ -2740,7 +2950,21 @@ function Scene({ bare = false }) {
     [],
   )
   const flat = t.flat > 0.5 && !clay
-  /** ACES เปิดเมื่อสั่งเท่านั้น (flatTone) — ไม่ได้ผูกกับโหมดแบนอีกแล้ว */
+  /**
+   * โหมดเวกเตอร์แบน (ref Joe 2026-12-05: ภาพประกอบแบนแบบแอปการ์ตูน) — เฉพาะ hero
+   * จอ What I do อ่าน tuner ตัวเดียวกันแต่ไม่ได้อ่านคีย์ vec* จึงยังเป็นหน้าตาเดิม
+   *
+   * สิ่งที่ทำให้อ่านเป็นภาพเวกเตอร์ ไม่ใช่ 3D ที่ลดเฉด: ขอบชั้นแสงคม (ไม่ไล่) สองชั้นเป็นหลัก
+   * เงาเป็นสีเดิมที่เข้มและสดขึ้น ไม่มีแสงเรืองขอบ ฟ้าสีเรียบ เมฆเป็นรูปทรงตัดขอบ
+   */
+  const vec = flat && t.vector > 0.5
+  /**
+   * ฟ้าพิกเซล dither + interaction (รอยเมาส์ / parallax ชั้นเมฆ) — แยกจากโหมดเวกเตอร์แล้ว
+   * (Joe 2026-12-05: ย้อนแสงกลับเป็นก่อน duolingo แต่ฟ้าแบบ agentes.chat ยังเอา)
+   */
+  const pixSky = t.pixSky > 0.5 && !clay
+  /** rim แบบหน้ากากเงาตัว (แถบเรียบเกาะเส้นรอบรูป) — ปิด = rim ขอบภาพแบบเดิม (rimFx ฟุ้งทั้งฉาก) */
+  const maskRim = t.charRim > 0.5 && !clay
   const aces = t.flatTone > 0.5
   useFrame(({ gl }) => {
     if (gl.toneMappingExposure !== t.exposure) gl.toneMappingExposure = t.exposure
@@ -2756,7 +2980,18 @@ function Scene({ bare = false }) {
     if (gl.toneMapping !== tm) gl.toneMapping = tm
   })
   /** cel shading: โหมดแบนบังคับผิวด้าน (roughness 1) แล้วตัดแสงเป็น 3 ชั้นที่ shader */
-  const cel = flat
+  const cel = vec
+    ? {
+        edge: t.vecEdge,
+        hiEdge: t.vecHiEdge,
+        soft: t.vecSoft,
+        shadow: t.vecShadow,
+        lit: t.flatLit,
+        hi: t.vecHi,
+        tint: t.vecTint,
+        sat: t.vecSat,
+      }
+    : flat
     ? {
         edge: t.flatEdge,
         hiEdge: t.flatHiEdge,
@@ -2901,12 +3136,14 @@ function Scene({ bare = false }) {
        */}
       {(t.fx > 0.5 || t.rimFx > 0.5) && (
         <CameraFX
-          rim={t.rimFx > 0.5 ? t.rimFxInt : 0}
-          rimW={t.rimFxW}
+          rim={t.rimFx > 0.5 ? (maskRim ? t.vecRim : t.rimFxInt) : 0}
+          rimBody={maskRim ? charBody : null}
+          rimColor={maskRim ? VEC_RIM : '#fff3dc'}
+          rimW={maskRim ? t.vecRimW : t.rimFxW}
           rimSoft={t.rimFxSoft}
           rimThresh={t.rimFxThresh}
           rimMix={t.rimFxMix}
-          rimAngle={t.rimFxAngle}
+          rimAngle={maskRim ? t.vecRimAngle : t.rimFxAngle}
           rimFall={t.rimFxFall}
           rimShade={t.rimFxShade}
           rimBack={t.rimFxBack}
@@ -2931,7 +3168,7 @@ function Scene({ bare = false }) {
       {t.sp > 0.5 && !clay && !bare ? (
         <SpaceBackdrop seed={t.spSeed} stars={t.spStars} nebula={t.spNebula} />
       ) : (
-        <Backdrop clay={clay} clip={bare} />
+        <Backdrop clay={clay} clip={bare} vec={pixSky} />
       )}
       <ShadowFlags on={t.sh > 0.5 && !clay} />
       <ShadowThrottle on={t.sh > 0.5 && !clay} />
@@ -2951,7 +3188,7 @@ function Scene({ bare = false }) {
       )}
       {/* เมฆหน้าสุด — เกาะขอบจอเป็นกรอบ ไม่ได้อยู่ในโลกของฉาก (ดู EdgeClouds) */}
       {t.cl > 0.5 && !clay && !bare && (
-        <EdgeClouds dist={t.clDist} scale={t.clScale} drift={t.clDrift} />
+        <EdgeClouds dist={t.clDist} scale={t.clScale} drift={t.clDrift} flat={vec} />
       )}
       {/**
        * พื้นตาราง — วางที่ y -7.2 ซึ่งเป็นระดับฐานของแผงพอดี แผงจึงยืนบนพื้นจริง ไม่ใช่ลอย
@@ -3161,6 +3398,7 @@ function Scene({ bare = false }) {
          */}
         {/* โหมด clay (รวม dev) ไม่มีรอยสีรุ้ง — ดูรูปทรงล้วน */}
         {skater && t.etAmt > 0 && !clay && <EchoTrail />}
+        {skater && maskRim && <CharBounds />}
         {skater && (
           <Entrance
             replay={t.enReplay}
@@ -3172,17 +3410,21 @@ function Scene({ bare = false }) {
             scale={t.skaterScale}
           >
           {/*
-            ชี้ตัวละคร = tooltip "About me" ตามเคอร์เซอร์ (หน้า /2026-final วาด — ดู HeroAboutTip) · คลิก = ไปหน้า About me
+            ชี้ตัวละคร = ป้าย "About me" ที่เคอร์เซอร์ (components/PlayerCursor) · คลิก = ไปหน้า About me
             ส่งเป็น event ของหน้าต่าง — แคนวาสนี้ไม่ต้องรู้จักเราเตอร์
           */}
           <group
             onPointerOver={(e) => {
               e.stopPropagation()
               document.body.style.cursor = 'pointer'
+              ridePose.hover = true
+              invalidate()
               window.dispatchEvent(new CustomEvent('hero-about', { detail: { on: true } }))
             }}
             onPointerOut={() => {
               document.body.style.cursor = ''
+              ridePose.hover = false
+              invalidate()
               window.dispatchEvent(new CustomEvent('hero-about', { detail: { on: false } }))
             }}
             onClick={(e) => {
