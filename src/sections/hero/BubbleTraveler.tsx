@@ -322,6 +322,14 @@ function readPose(): Pose {
   const hand = clamp01(-glue / (vh * 0.12))
   /* ใบนี้คือฟองใบเดียวของหน้า — นั่งในหัวเรื่องตั้งแต่หัวเรื่องโผล่ (ใบในหัวเรื่องไม่วาด ดู Headline3D) */
   if (!bubbleTravel.live || rise >= 1 || hand >= 1 || r.height < 1) return off
+  /**
+   * ช่วงคั่น AI slop (sections/slopstory) อยู่ระหว่าง hero กับ What I do: ฟองเดินทางจบตอนขอบบนของช่วงคั่นถึงจอ
+   * (ม่านเมฆขาวเต็ม) แล้วหลบไประหว่างเล่าเรื่องนั้น · โผล่ใหม่กลางจอ (ขยายจากเล็ก) ตอน What I do ตรึงเต็มจอ
+   */
+  const slop = document.getElementById('slop')
+  const slr = slop ? slop.getBoundingClientRect() : null
+  if (slr && slr.top < vh * 0.02 && sr.top > 0) return off
+  const popIn = slr && sr.top <= 0 ? smooth(-sr.top / (vh * 0.12)) : 1
   /* เรื่องงานที่เข้ามา (./WorkStory): ถูกกรอบเลือก แล้วหมุนยุบเข้ากลางจอ — ยุบหมดแล้วชั้นนี้ปิด */
   const wb = workBeats(sv2)
   const bp = benchPose(wb, vw, vh)
@@ -332,7 +340,7 @@ function readPose(): Pose {
    * แล้วลอยนิ่งกลางจอรอม่านเมฆผ่านไปอีกเกือบจอ (ดูเหมือนติด) · ตอนนี้ออกตัวนุ่ม ไหลโค้งขึ้นนิดแล้วลงกลางจอ
    * ขยายต่อเนื่อง และเข้าที่พอดีตอนเริ่มพิมพ์ — ไม่มีช่วงหยุด
    */
-  const endSv = Math.max(0.5, (sr.top + window.scrollY) / vh + BEAT.greet[0])
+  const endSv = slr ? Math.max(0.5, (slr.top + window.scrollY) / vh) : Math.max(0.5, (sr.top + window.scrollY) / vh + BEAT.greet[0])
   const d = soft5((sv - 0.03) / (endSv - 0.03))
   const ax = r.left + r.width / 2
   const ay = r.top + r.height / 2
@@ -374,7 +382,7 @@ function readPose(): Pose {
     on: true,
     x: bx,
     y: lerp(by, barY, head) + lift,
-    h: lerp(lerp(h0, h1, d), barH, head),
+    h: lerp(lerp(h0, h1, d), barH, head) * popIn,
     /* หัวเรื่องถูกบิด skewY(-5deg) — ตอนยังอยู่ที่เดิมฟองบิดตาม (เฉือน ไม่ใช่หมุน) แล้วค่อยตั้งตรง */
     rot: (1 - d) * Math.tan((5 * Math.PI) / 180),
     /* นั่งในหัวเรื่อง = เอียงสามมิติท่าเดียวกับตัวอักษร (hlRot*) ให้เห็นสันความหนา · ตั้งตรงตามทางเดิน */

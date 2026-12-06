@@ -18,6 +18,7 @@ import { Logo } from '@/joespresso/Logo'
      และถอด <BubbleTraveler /> <WorkStory /> (มันอ่าน #what-i-do แล้วเล่นเรื่องเครื่องทับ section นั้น)
    · สำรับการ์ด: <BubbleTraveler /> + <SkillDeck id="what-i-do" /> (sections/skilldeck) */
 import { SkyStory } from '@/sections/skystory/SkyStory'
+import { SlopStory } from '@/sections/slopstory/SlopStory'
 import { BubbleTraveler } from '@/sections/hero/BubbleTraveler'
 import { WorkStory } from '@/sections/hero/WorkStory'
 import { WhatIDoCard } from '@/sections/whatidocard/WhatIDoCard'
@@ -1029,7 +1030,10 @@ export function Portfolio2026FinalPage() {
 
       {/* จอ What I do = ฉากมือชูจอ (sections/handcompose) พร้อมจังหวะเปิดตัวตอนเลื่อนเข้าจอ
           จอเดิม (ตัวละครในกรอบ + วงเล็บส้ม) ยังอยู่ที่ sections/whatidoscroll — สลับกลับได้ที่ import */}
-      <SkyStory id="what-i-do" />
+      {/* ช่วงคั่น AI slop → "I'm the differentiator." (ตาของ Joe บนจอดำ สีสาดเข้ามาแล้วตกตะกอนเป็นฟ้า) — ส่งต่อให้ฟ้าของ What I do */}
+      <SlopStory id="slop" />
+      {/* veil ปิด: ช่วงคั่นข้างบนจบที่ฟ้าพิกเซลแล้ว ไม่ต้องมีม่านขาวรับต่อจากม่านเมฆ */}
+      <SkyStory id="what-i-do" veil={false} />
       {/* ปุ่มค้นหาในฟองคำพูดยืดตัวมาเป็นหน้าต่างพอร์ทัลของจอนี้ (ดู hero/MacWindow) */}
       <WhatIDoCard id="what-i-do-windows" />
 

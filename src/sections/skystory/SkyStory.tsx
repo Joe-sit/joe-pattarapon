@@ -13,7 +13,7 @@ import { PixelSkyLayer } from '@/components/PixelSkyLayer'
  * ขาเข้า: section เริ่มด้วยม่านขาว (ต่อจากม่านเมฆขาวของ hero) จางออกพร้อมหมอกที่พุ่งขึ้นผ่านกล้อง
  * ระยะเลื่อนเขียนลง ref ใบเดียว · ห่างจอแล้ว Canvas หยุดวาด
  */
-export function SkyStory({ id, className = '' }: { id?: string; className?: string }) {
+export function SkyStory({ id, className = '', veil = true }: { id?: string; className?: string; veil?: boolean }) {
   const root = useRef<HTMLElement>(null)
   const state = useRef<SkyState>({ p: 0 })
   const [near, setNear] = useState(false)
@@ -31,7 +31,8 @@ export function SkyStory({ id, className = '' }: { id?: string; className?: stri
       if (isNear !== wasNear) setNear((wasNear = isNear))
       const p = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - vh)))
       state.current.p = p
-      el.style.setProperty('--ss-veil', String(Math.max(0, 1 - p / 0.05)))
+      /* veil = false: section ก่อนหน้าส่งต่อเป็นฟ้าแล้ว (sections/slopstory) — ไม่มีม่านขาว */
+      el.style.setProperty('--ss-veil', veil ? String(Math.max(0, 1 - p / 0.05)) : '0')
       /* เคอร์เซอร์ของหน้าในช่วงนี้เป็นของเรื่องงานที่เข้ามา (hero/WorkStory) — section นี้ไม่แตะ */
     }
     const onScroll = () => {
@@ -45,7 +46,7 @@ export function SkyStory({ id, className = '' }: { id?: string; className?: stri
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
     }
-  }, [])
+  }, [veil])
 
   return (
     /* ความสูงมาจากตารางจังหวะ (ดู ./beats) — ยืดบทไหน section ยาวตามเอง */

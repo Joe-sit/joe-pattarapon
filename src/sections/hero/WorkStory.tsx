@@ -203,6 +203,15 @@ const SKILL_WORDS: { key: 'study' | 'design' | 'code' | 'works'; w: string }[] =
   { key: 'code', w: 'Code' },
   ...(ROLO_STORY ? [{ key: 'works' as const, w: 'Selected Work' }] : []),
 ]
+/**
+ * คำอธิบายเหนือคำใหญ่ของแต่ละบท (Joe 2026-12-06: "อยากให้เล่าเชิง description ด้วยว่า Research UX อะไรแบบนี้")
+ * ป้ายหัวข้อ (สาขา) + หนึ่งประโยคว่าบทนี้ทำอะไร — ขึ้น/ลงพร้อมคำใหญ่ (ดูลูปคำใหญ่) · ข้อความร่าง Joe แก้ได้ที่นี่ที่เดียว
+ */
+const SKILL_DESC: Partial<Record<'study' | 'design' | 'code', { kick: string; text: string }>> = {
+  study: { kick: 'UX Research', text: 'Understanding people first — interviews, usability tests and data that turn guesses into clear problems.' },
+  design: { kick: 'UX / UI Design', text: 'Shaping insights into flows, wireframes and polished interfaces people enjoy using.' },
+  code: { kick: 'Front-end Development', text: 'Bringing a design into a real, functional application.' },
+}
 const WORD_CLS = 'absolute top-[28%] left-1/2 leading-none font-bold tracking-[-0.055em] whitespace-nowrap text-white will-change-[transform,opacity,filter]'
 /* CODE_FRONT: บท Code เป็นหัวเรื่องหน้าเครื่องระดับขอบฟ้า · ปิด = คำใหญ่หลังเครื่องแบบบทอื่น (ของเดิม) */
 const wordStyle = (key: string) =>
@@ -260,6 +269,8 @@ export function WorkStory() {
   const layer = useRef<HTMLDivElement>(null)
   const steps = useRef<HTMLDivElement>(null)
   const bigWords = useRef<(HTMLDivElement | null)[]>([])
+  /** คำอธิบายเหนือคำใหญ่ (SKILL_DESC) — ตามจังหวะคำใหญ่ของบทเดียวกัน */
+  const bigDesc = useRef<(HTMLDivElement | null)[]>([])
   /** ชั้นเส้นขอบหน้าวัตถุ — ตรงที่เครื่อง/island บังตัวทึบ คำยังอ่านได้เป็นเส้นขอบ */
   const bigLines = useRef<(HTMLDivElement | null)[]>([])
   /* คำพื้นหลัง My Works — ขึ้นตอนเล่มงานกำลังคลี่ (BenchScreen) */
@@ -991,6 +1002,15 @@ export function WorkStory() {
         ln.style.opacity = vl.toFixed(3)
         el.style.filter = bl
         ln.style.filter = bl
+        /* คำอธิบาย: ขึ้นตามคำใหญ่ (ลอยขึ้น + เบลอหาย) · Code จางตั้งแต่คำเริ่มสลาย ไม่ค้างลอยตอนผงพุ่ง */
+        const dd = bigDesc.current[i]
+        if (dd) {
+          const dv = sw.key === 'code' ? v * (1 - smooth(dis / 0.1)) : v
+          dd.style.visibility = dv > 0.002 ? 'visible' : 'hidden'
+          dd.style.opacity = dv.toFixed(3)
+          dd.style.transform = `translate(-50%, 0) translate3d(0, ${((1 - inK) * 4).toFixed(2)}vh, 0)`
+          dd.style.filter = bl
+        }
       })
       /*
        * ── คำพื้นหลัง My Works: ขึ้นตอนเล่มงานเริ่มคลี่ (ลอยขึ้น + เบลอหาย แบบคำบทอื่น) ค้างระหว่างคลี่/ซูม
@@ -1139,6 +1159,24 @@ export function WorkStory() {
         {/* ICON_OUT: ไอคอนแอป (favicon) จางเข้ามาในการ์ดช่วงท้าย — ตัดเข้าแคนวาส rolodex ที่ขนาด/ตำแหน่งเดียวกันพอดี */}
         {ICON_OUT && <img ref={iconFace} src="/favicon-512.png" alt="" className="absolute top-0 left-0 will-change-transform" style={{ visibility: 'hidden' }} />}
         {/* คำใหญ่ของแต่ละบท (ตัวทึบ) — เหนือฟ้า ใต้ของบนจอ · เจาะรูตามกรอบเครื่อง: ในกรอบเครื่องเหลือแต่เส้นขอบ */}
+        {/* คำอธิบายของบท (SKILL_DESC) — เหนือคำใหญ่ ตัวเล็กขาว อ่านได้ทั้งบนฟ้า blueprint ดินเผา และฉากมืด */}
+        {SKILL_WORDS.map((sw, i) => {
+          const d = sw.key === 'works' ? undefined : SKILL_DESC[sw.key]
+          if (!d) return null
+          return (
+            <div
+              key={`desc-${sw.key}`}
+              ref={(el) => {
+                bigDesc.current[i] = el
+              }}
+              className="pointer-events-none absolute top-[5.5%] left-1/2 flex w-[min(92vw,720px)] flex-col items-center gap-[0.5em] text-center text-white will-change-[transform,opacity,filter]"
+              style={{ visibility: 'hidden', fontFamily: STORY_FONT, textShadow: '0 2px 16px rgba(10,30,80,0.35)' }}
+            >
+              <span className="rounded-full px-[0.9em] py-[0.25em] text-[clamp(11px,0.85vw,14px)] font-semibold tracking-[0.14em] uppercase ring-1 ring-white/50">{d.kick}</span>
+              <p className="m-0 text-[clamp(14px,1.15vw,19px)] leading-snug text-white/90">{d.text}</p>
+            </div>
+          )
+        })}
         <div ref={bigSolid} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div ref={wordsClip} className="absolute inset-0">
         {SKILL_WORDS.map((sw, i) =>
