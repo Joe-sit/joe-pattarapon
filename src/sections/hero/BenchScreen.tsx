@@ -42,6 +42,7 @@ import {
   WORKS_TEXT,
   STORY_FONT,
   matPhase,
+  codeHomeK,
 } from './workMotion'
 
 /**
@@ -1896,6 +1897,8 @@ export function BenchScreen({ frame }: { frame: React.RefObject<{ on: boolean; b
         cg.rotation.z += wob
       }
       if (lk >= 0.999) cg.visible = false
+      /* บท Code: หน้าโฮม (ไอคอน Joe กลางจอ — ./RoadHome CodeHome) ทับเต็มแล้ว = ซ่อนวิดเจ็ต (รวมแรงชนกระจาย) */
+      if (codeHomeK(b) >= 0.999) cg.visible = false
       pc.tiles.forEach((pt, j) => {
         const tm = tileRefs.current[i]?.[j]
         if (!tm) return

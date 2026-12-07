@@ -9,7 +9,7 @@ import { StageLight } from './Headline3D'
 import { DeviceHalo } from './DeviceHalo'
 import { BenchScreen } from './BenchScreen'
 import { FaceShotMaker } from './FaceShot'
-import { FallSky, type FallPose } from './FallSky'
+import { FallSky, storyHour, type FallPose } from './FallSky'
 import { BEAT, endOf, storySv2 } from '@/sections/skystory/beats'
 import { SlingGate } from './SlingGate'
 import { HoldHand } from './HoldHand'
@@ -18,7 +18,7 @@ import { PlanetStage } from './PlanetStage'
 import { MapInfo, MapStage } from './MapStage'
 import { mapPhase } from './mapWorld'
 import { RoadInfo, RoadStage } from './RoadStage'
-import { RoadHome } from './RoadHome'
+import { CodeHome, RoadHome } from './RoadHome'
 import { ICON_PX, roadCut, roadPhase } from './roadWorld'
 import { AsciiWorks, asciiPhase } from './AsciiWorks'
 import { DeskStage, deskPhase } from './DeskStage'
@@ -31,7 +31,7 @@ import { AsciiClouds, type CloudBlob } from '@/components/AsciiClouds'
 import { DECK_WORKS } from './WorksGallery'
 import { ISLAND } from './ResearchPlatform'
 import { BRAND_ICONS } from '../stack/brand-icons'
-import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, PLANET_EMERGE, GRASS_OPEN, CUT, matPhase, type WorkBeats } from './workMotion'
+import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, CODE_HOME, PLANET_EMERGE, GRASS_OPEN, CUT, matPhase, type WorkBeats } from './workMotion'
 
 /**
  * เครื่องแก้วเป็นโต๊ะทำงาน — เรื่องต่อจาก "Here is what I do"
@@ -47,6 +47,18 @@ import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose,
 
 /** จอถัดไปที่ดันเรื่องนี้ขึ้นไป (กองหน้าต่าง — sections/whatidocard) */
 const NEXT_ID = 'what-i-do-windows'
+/**
+ * พื้นหลังวัสดุตามบท (กระดาษ blueprint ของ Research · พื้นดินเผาของ Design) — ปิด: Joe 2026-12-07 "BG story research design code เอาแบบเดิมกลับมา"
+ * พื้นหลังกลับเป็นฟ้าพิกเซลแบบก่อน 35f73f3 (ฉากมืดของ Code ยังอยู่) · วัสดุบนเครื่อง/การ์ดยังเล่นตาม matPhase · เปิดกลับ = true
+ */
+const MAT_BG = false
+/**
+ * บท Code เป็นกลางคืน (Joe 2026-12-07 "พอ code เป็น night" แบบ agentes.chat) — ฉากมืดของบทไม่ทาดำ/แสงม่วง/เมฆ ASCII ทับแล้ว
+ * ให้เห็นฟ้ากลางคืนของ FallSky (ดาว ดวงจันทร์) ข้างหลัง · ตอนหดเป็นไอคอน (ICON_OUT) การ์ดได้พื้นฟ้าคืน NIGHT_CARD แทนพื้นดำ
+ * ปิด = ฉากดำแสงม่วงแบบเดิม
+ */
+const CODE_NIGHT = true
+const NIGHT_CARD = 'linear-gradient(180deg, #050a1e 0%, #0a132e 20%, #101e42 42%, #172a54 64%, #203766 84%, #2c467a 100%)'
 
 type Frame = { on: boolean; b: WorkBeats }
 
@@ -206,7 +218,9 @@ const SKILL_WORDS: { key: 'study' | 'design' | 'code' | 'works'; w: string }[] =
 /**
  * คำอธิบายเหนือคำใหญ่ของแต่ละบท (Joe 2026-12-06: "อยากให้เล่าเชิง description ด้วยว่า Research UX อะไรแบบนี้")
  * ป้ายหัวข้อ (สาขา) + หนึ่งประโยคว่าบทนี้ทำอะไร — ขึ้น/ลงพร้อมคำใหญ่ (ดูลูปคำใหญ่) · ข้อความร่าง Joe แก้ได้ที่นี่ที่เดียว
+ * ปิด (SKILL_DESC_ON): Joe 2026-12-07 "เอา headline ออก" — เหลือแต่คำใหญ่ · เปิดกลับ = true
  */
+const SKILL_DESC_ON = false
 const SKILL_DESC: Partial<Record<'study' | 'design' | 'code', { kick: string; text: string }>> = {
   study: { kick: 'UX Research', text: 'Understanding people first — interviews, usability tests and data that turn guesses into clear problems.' },
   design: { kick: 'UX / UI Design', text: 'Shaping insights into flows, wireframes and polished interfaces people enjoy using.' },
@@ -264,7 +278,7 @@ const brandFill = (name: string) => {
 
 export function WorkStory() {
   const frame = useRef<Frame>({ on: false, b: workBeats(0) })
-  const fall = useRef<FallPose>({ on: false, iso: 0, fall: 0, prog: 0, lift: 0 })
+  const fall = useRef<FallPose>({ on: false, iso: 0, fall: 0, prog: 0, lift: 0, hour: 12 })
   const [on, setOn] = useState(false)
   const layer = useRef<HTMLDivElement>(null)
   const steps = useRef<HTMLDivElement>(null)
@@ -736,6 +750,8 @@ export function WorkStory() {
       fp.iso = smooth((b.sv2 - FALL_FROM) / 0.4)
       fp.fall = Math.max(0, b.sv2 - FALL_FROM)
       fp.prog = clamp01((b.sv2 - FALL_FROM) / (FALL_TO - FALL_FROM))
+      /* ฟ้าตามเวลา: Research/Design ตะวันตก · Code กลางคืน (FallSky storyHour) */
+      fp.hour = storyHour(b.sv2)
       if (live !== was) {
         was = live
         setOn(live)
@@ -756,7 +772,7 @@ export function WorkStory() {
 
       /* ── บท Code: ฉากมืดลง (ทับฟ้ากับเมฆ) แสงออร่าม่วงที่ขอบบนกับขอบล่างของเครื่อง · กลับสว่างตอนจบบท ── */
       /* ── วัสดุตามบท (workMotion matPhase): พื้นกระดาษ blueprint (Research) → พื้นดินเผา (Design) — ฉากมืดของ Code ทับต่อ ── */
-      {
+      if (MAT_BG) {
         const mp = matPhase(live ? b.sv2 : 0)
         const setBg = (el: HTMLDivElement | null, o: number) => {
           if (!el) return
@@ -793,6 +809,8 @@ export function WorkStory() {
             const l = (vw - cd.w) / 2
             const t = (vh - cd.h) / 2
             dk.style.clipPath = `inset(${t.toFixed(1)}px ${l.toFixed(1)}px ${t.toFixed(1)}px ${l.toFixed(1)}px round ${cd.r.toFixed(1)}px)`
+            /* CODE_NIGHT: ชั้นนี้โปร่ง (ฟ้าคืนอยู่ที่ FallSky) — พอหดเป็นการ์ดไอคอน ใส่พื้นฟ้าคืนให้การ์ด */
+            if (CODE_NIGHT) dk.style.background = NIGHT_CARD
             /* กล้องถอย: ซูมออกรอบจุดที่ไหลจากกลางจอไปกลางดาว — จบที่ดาวทั้งลูกพอดีในไอคอน */
             const pR = Math.max(vw * PLANET.r, vh * 0.9)
             /* ถอยจนเห็นดาวทั้งลูกก่อน favicon จางเข้ามาแทน (แบบ ref — โลกทั้งใบอยู่ในไอคอน) */
@@ -812,6 +830,7 @@ export function WorkStory() {
             }
           } else {
             if (dk.style.clipPath) dk.style.clipPath = ''
+            if (CODE_NIGHT) dk.style.background = 'transparent'
             if (di.style.transform) di.style.transform = ''
             if (face) face.style.visibility = 'hidden'
           }
@@ -1107,15 +1126,15 @@ export function WorkStory() {
           <FallSky pose={fall} />
         </Canvas>
         {/* วัสดุตามบท: Research = กระดาษ blueprint น้ำเงินมีตาราง · Design = พื้นดินเผา (ตัวอักษรขาวยังอ่านออก) — ใต้ฉากมืดของ Code */}
-        <div ref={bpBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', backgroundColor: '#1e4fa8', backgroundImage: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)', backgroundSize: '120px 120px, 120px 120px, 24px 24px, 24px 24px' }} aria-hidden />
-        <div ref={clayBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', background: 'radial-gradient(120% 90% at 50% 40%, #c88a66 0%, #a9694a 70%, #93573b 100%)' }} aria-hidden />
+        {MAT_BG && <div ref={bpBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', backgroundColor: '#1e4fa8', backgroundImage: 'linear-gradient(rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.13) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px)', backgroundSize: '120px 120px, 120px 120px, 24px 24px, 24px 24px' }} aria-hidden />}
+        {MAT_BG && <div ref={clayBg} className="pointer-events-none absolute inset-0" style={{ opacity: 0, visibility: 'hidden', background: 'radial-gradient(120% 90% at 50% 40%, #c88a66 0%, #a9694a 70%, #93573b 100%)' }} aria-hidden />}
         {ICON_OUT && <div ref={paperBg} className="pointer-events-none absolute inset-0 bg-white" style={{ visibility: 'hidden' }} aria-hidden />}
         {/* บท Code: ดำ + แสงม่วงจากมุมล่าง + สัญลักษณ์ ASCII — เหนือฟ้า ใต้คำใหญ่กับเครื่อง */}
         <div
           ref={dark}
           className="pointer-events-none absolute inset-0 overflow-hidden"
           /* พื้นทึบดำของชั้นนอก — ตอนเนื้อในซูมออกเล็กกว่าการ์ด ขอบการ์ดยังมืดเต็ม (ไม่เห็นฟ้าทะลุ) */
-          style={{ visibility: 'hidden', background: '#000' }}
+          style={{ visibility: 'hidden', background: CODE_NIGHT ? 'transparent' : '#000' }}
           aria-hidden
         >
           {/* เนื้อของชั้น (พื้น + เมฆ ASCII + ดาว) — ICON_OUT: ซูมออกทั้งก้อนตอนหดเป็นไอคอน (ชั้นนอกตัดเป็นการ์ด) */}
@@ -1123,12 +1142,13 @@ export function WorkStory() {
             ref={darkIn}
             className="absolute inset-0 origin-top-left"
             style={{
-              background:
-                'radial-gradient(70% 62% at 96% 104%, rgba(255,236,255,0.95), rgba(226,150,240,0.75) 28%, rgba(170,90,220,0.35) 55%, rgba(0,0,0,0) 78%), radial-gradient(62% 58% at 6% 100%, rgba(200,160,255,0.85), rgba(110,60,240,0.7) 30%, rgba(60,30,170,0.3) 58%, rgba(0,0,0,0) 80%), #000',
+              background: CODE_NIGHT
+                ? 'transparent'
+                : 'radial-gradient(70% 62% at 96% 104%, rgba(255,236,255,0.95), rgba(226,150,240,0.75) 28%, rgba(170,90,220,0.35) 55%, rgba(0,0,0,0) 78%), radial-gradient(62% 58% at 6% 100%, rgba(200,160,255,0.85), rgba(110,60,240,0.7) 30%, rgba(60,30,170,0.3) 58%, rgba(0,0,0,0) 80%), #000',
             }}
           >
           {/* หยุดวาดเองตอนชั้นนี้ซ่อน (นอกบท Code) */}
-          <AsciiClouds blobs={CODE_CLOUDS} mask={CODE_CLOUD_MASK} rgb="214,190,255" alpha={[0.14, 0.5]} />
+          {!CODE_NIGHT && <AsciiClouds blobs={CODE_CLOUDS} mask={CODE_CLOUD_MASK} rgb="214,190,255" alpha={[0.14, 0.5]} />}
           {/*
            * ดาวเคราะห์ (แบบ hero ของ ethena): วงใหญ่กว่าจอ ยอดวง = ขอบฟ้า · ขอบรับแสงเรืองขาวอมม่วง (สีของบทนี้) แรงทางขวา
            * ผิวมืดไล่เข้มลงล่าง + ลายจุด ASCII จาง ๆ ใต้ขอบ (ภาษาเดียวกับเมฆ ASCII ของบท) · ขนาด/ตำแหน่งตั้งทุกเฟรม
@@ -1160,7 +1180,7 @@ export function WorkStory() {
         {ICON_OUT && <img ref={iconFace} src="/favicon-512.png" alt="" className="absolute top-0 left-0 will-change-transform" style={{ visibility: 'hidden' }} />}
         {/* คำใหญ่ของแต่ละบท (ตัวทึบ) — เหนือฟ้า ใต้ของบนจอ · เจาะรูตามกรอบเครื่อง: ในกรอบเครื่องเหลือแต่เส้นขอบ */}
         {/* คำอธิบายของบท (SKILL_DESC) — เหนือคำใหญ่ ตัวเล็กขาว อ่านได้ทั้งบนฟ้า blueprint ดินเผา และฉากมืด */}
-        {SKILL_WORDS.map((sw, i) => {
+        {SKILL_DESC_ON && SKILL_WORDS.map((sw, i) => {
           const d = sw.key === 'works' ? undefined : SKILL_DESC[sw.key]
           if (!d) return null
           return (
@@ -1235,6 +1255,8 @@ export function WorkStory() {
             <DeviceHalo />
             <BenchScreen frame={frame} />
             {(ROAD_STORY || ROLO_STORY) && <RoadHome />}
+            {/* บท Code: หน้าโฮมไอคอน Joe กลางจอ (CODE_HOME) */}
+            {CODE_HOME && <CodeHome />}
             <SlingRider />
           </Suspense>
         </Canvas>

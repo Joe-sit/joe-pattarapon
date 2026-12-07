@@ -61,7 +61,8 @@ export const NEXT_ID = 'what-i-do-windows'
  * จังหวะของฟอง: ทักทาย → บอกว่าจะพาไปดูอะไร แล้วค้างประโยคนั้นไว้ — งานที่เข้ามาไม่หยุดล้อมรอบมัน (./WorkStory)
  * ถูกกรอบเลือกกวาด แล้วหมุนยุบหายเข้ากลางจอพร้อมฟองอื่น
  */
-const LINES = ["Hello, I'm Joe", 'Here is what I do'] as const
+/* บรรทัดสอง: 'Here is what I do' → 'What I do best' (Joe 2026-12-07) */
+const LINES = ["Hello, I'm Joe", 'What I do best'] as const
 /**
  * ข้อความในฟองน้ำหนักปกติ — Open Runde Regular (ฟอนต์หลักของหน้า) แปลงจาก OTF ของ repo lauridskern/open-runde
  * เป็น typeface JSON (เส้นโค้งกำลังสาม 'b') · OFL ดู public/fonts/open-runde/OFL.txt
@@ -104,7 +105,7 @@ function boxGeo(b: { hw: number; hh: number; r: number; cx: number }, thick: num
   return g
 }
 /** สองคำของประโยคที่สอง — ตอนเป็นเครื่อง ข้อความไหลลงเป็นสองบรรทัดกลางจอ */
-const WORDS = ['Here is', 'what I do'] as const
+const WORDS = ['What I do', 'best'] as const
 /** ระยะบรรทัดในเครื่อง · กลางก้อนข้อความต่ำกว่ากลางเครื่องนิด (ไอคอนอยู่บน) — หน่วย viewBox */
 const DEV_LINE = 42
 const DEV_TY = -14
@@ -326,7 +327,8 @@ function readPose(): Pose {
    * ช่วงคั่น AI slop (sections/slopstory) อยู่ระหว่าง hero กับ What I do: ฟองเดินทางจบตอนขอบบนของช่วงคั่นถึงจอ
    * (ม่านเมฆขาวเต็ม) แล้วหลบไประหว่างเล่าเรื่องนั้น · โผล่ใหม่กลางจอ (ขยายจากเล็ก) ตอน What I do ตรึงเต็มจอ
    */
-  const slop = document.getElementById('slop')
+  /* ช่วงคั่นแบบเดียวกัน (ตัวแรกของหน้า): ป้ายสามมิติ (sections/tagstory #tags) · มู่ลี่ (sections/blindstory #blinds) */
+  const slop = document.querySelector<HTMLElement>('#slop, #tags, #blinds')
   const slr = slop ? slop.getBoundingClientRect() : null
   if (slr && slr.top < vh * 0.02 && sr.top > 0) return off
   const popIn = slr && sr.top <= 0 ? smooth(-sr.top / (vh * 0.12)) : 1
@@ -793,7 +795,7 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       gu.uClay.value = mp.clay
       gu.uClayY.value = -DEVICE.hh - 30 + (DEVICE.hh * 2 + 60) * mp.fill
       gu.uCrack.value = mp.crack
-      gu.uShat.value = mp.shatter
+      gu.uShat.value = mp.cells
       gu.uFlow.value = mp.flow
       gu.uTime.value = clock.elapsedTime
       /* กรอบเนื้อหาให้ฉากบริการ — เปิดเมื่อพาเนลขยายเต็มแล้ว ตามการเลื่อนขึ้นตอนจบ section */

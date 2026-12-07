@@ -320,6 +320,19 @@ export const ICON_OUT = ROLO_STORY
 /** เครื่องพุ่งชนคำ Code (แรงกระแทก แสงวาบ วิดเจ็ตกระจาย) — เรื่อง rolodex ชนแล้วต่อด้วยฉากหดเป็นไอคอน (ICON_OUT) */
 export const CRASH_HIT = POST_CODE === 'crash' || ROLO_STORY
 /**
+ * บท Code: จอเครื่องเป็นหน้าโฮม (ชุดเดียวกับเรื่องถนน — ไอคอนแอปของ Joe กลางแถวบน รอบ ๆ เป็นช่องแอปใส/placeholder)
+ * (Joe 2026-12-07 "beat code เอาหน้าจอที่มี app icon ผมอยู่ตรงกลาง รอบ ๆ เป็นเหมือน placeholder") — แทนวิดเจ็ตบนจอระหว่างบท
+ * ดู CodeHome ใน ./RoadHome · วิดเจ็ตซ่อนเมื่อหน้าโฮมขึ้นเต็ม (BenchScreen) · ปิด = วิดเจ็ตแบบเดิม
+ */
+export const CODE_HOME = true
+/**
+ * พื้นหน้าโฮมขึ้นแค่ไหน (0..1) — ขึ้นต้นบท Design (Design ประกอบหน้าโฮมนี้ทีละชิ้น — Joe 2026-12-07 "ตอนประกอบของ Design
+ * ก็ต้องเปลี่ยนเป็นตามของ Code") ค้างตลอดบท Code (ชนคำ/หดเป็นไอคอนไปพร้อมเครื่อง) · ชิ้นบนพื้น (ช่องแอป ไอคอน) ดู CodeHome
+ */
+export function codeHomeK(b: { design: number; code: number }) {
+  return CODE_HOME && b.design > 0 && b.code < 1 ? smooth(clamp01(b.design / 0.15)) : 0
+}
+/**
  * เรื่องโลก (planet) — บท Code: โลกผุดจากจอเครื่องแล้วลอยไปที่ [เริ่ม, ยาว]
  * worksPost: ปกผลงานโผล่ [เริ่ม, ยาว] · ไล่ผลงานทีละชิ้น [เริ่ม, จบ] · ออก [เริ่ม, ยาว]: ปกจาง โลกหดกลับเข้าจอเครื่องตรงจังหวะเครื่องกลับมา (ต้นบท Ship)
  */
@@ -385,6 +398,13 @@ export const MAT = {
   shatter: [4.86, 0.11],
   flowIn: [4.95, 0.1],
 } as const
+/**
+ * แสงไหลในแก้วบท Code (แถบเรืองทแยงใน ./liquidGlass) — ปิด: Joe 2026-12-07 "beat code แก้เส้นแปลก ๆ ใน device"
+ * (แถบบางวิ่งทแยงทั้งเครื่องอ่านเป็นรอยขีดบนแก้ว ไม่ใช่แสง) · ปิดแล้ว BubbleTraveler ไม่ต้องวาดต่อเนื่องในบทนี้ · เปิดกลับ = true
+ */
+const GLASS_FLOW = false
+/** เส้นรอยร้าว + ดินแตกเป็นเซลล์บนแก้ว (./liquidGlass uCrack/uShat) — ปิด: Joe 2026-12-07 "เอาเส้นรอยร้าวออก" (ขึ้นทับหน้าโฮมบนจอ) · ดินจางเป็นแก้วทั้งแผ่นแทน */
+const CLAY_CRACK = false
 export function matPhase(sv2: number) {
   const k = (r: readonly [number, number]) => smooth((sv2 - r[0]) / r[1])
   const fill = k(MAT.fill)
@@ -397,9 +417,11 @@ export function matPhase(sv2: number) {
     blueBg: k(MAT.blueIn) * (fill < 0.999 ? 1 : 0),
     fill,
     tint: k(MAT.tint),
-    crack: k(MAT.crack) * (1 - shatter),
+    crack: CLAY_CRACK ? k(MAT.crack) * (1 - shatter) : 0,
     shatter,
+    /* ดินแตกทีละเซลล์บนแก้ว — ปิดพร้อมรอยร้าว: ขอบเซลล์ที่หลุดแล้วกับที่ยังอยู่เห็นเป็นเส้นเหลี่ยม · ปิดแล้วดินจางทั้งแผ่นตาม clay */
+    cells: CLAY_CRACK ? shatter : 0,
     clay: fill * (1 - shatter),
-    flow: k(MAT.flowIn) * (1 - flowOut),
+    flow: GLASS_FLOW ? k(MAT.flowIn) * (1 - flowOut) : 0,
   }
 }

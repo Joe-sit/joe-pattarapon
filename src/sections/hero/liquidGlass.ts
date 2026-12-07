@@ -159,23 +159,31 @@ export function makeLiquidGlass() {
         col = mix(col, vec3(0.55, 1.0, 0.93), clamp(fl, 0.0, 1.0));
         a = max(a, fl * 0.85);
         /* ดิน: ด้านทึบ แสงนุ่มจากซ้ายบน · หน้าจอโปร่ง (ดินแค่ขอบจอบาง ๆ) · เทจากล่างขึ้น (ใต้ uClayY = มีดิน) */
-        vec2 g = vLocal / 24.0;
-        vec2 ip = floor(g);
-        vec2 fp = fract(g);
-        float d1 = 9.0;
-        float d2 = 9.0;
-        vec2 cid = ip;
-        for (int j = -1; j <= 1; j++) {
-          for (int i = -1; i <= 1; i++) {
-            vec2 o = vec2(float(i), float(j));
-            vec2 r = o + vec2(lgHash(ip + o), lgHash(ip + o + 17.0)) - fp;
-            float dd = dot(r, r);
-            if (dd < d1) { d2 = d1; d1 = dd; cid = ip + o; } else if (dd < d2) { d2 = dd; }
+        /*
+         * แตกทีละชิ้น (ชิ้น = เซลล์ voronoi) สุ่มลำดับ · ร้าว = ขอบเซลล์ ปรากฏทีละเส้นตาม uCrack
+         * ข้ามทั้งก้อนเมื่อ uCrack/uShat เป็น 0 — ไม่งั้นบางเซลล์ (hash ชนเกณฑ์ที่ 0 บน ANGLE/D3D) ยังขึ้นเป็นเส้นเหลี่ยมบนจอ
+         * แม้ปิดรอยร้าวแล้ว (Joe 2026-12-07 "เอาเส้นเหลี่ยมออกให้หมด") · ได้ข้ามลูป 9 รอบต่อพิกเซลด้วย
+         */
+        float gone = 0.0;
+        float crk = 0.0;
+        if (uCrack > 0.001 || uShat > 0.001) {
+          vec2 g = vLocal / 24.0;
+          vec2 ip = floor(g);
+          vec2 fp = fract(g);
+          float d1 = 9.0;
+          float d2 = 9.0;
+          vec2 cid = ip;
+          for (int j = -1; j <= 1; j++) {
+            for (int i = -1; i <= 1; i++) {
+              vec2 o = vec2(float(i), float(j));
+              vec2 r = o + vec2(lgHash(ip + o), lgHash(ip + o + 17.0)) - fp;
+              float dd = dot(r, r);
+              if (dd < d1) { d2 = d1; d1 = dd; cid = ip + o; } else if (dd < d2) { d2 = dd; }
+            }
           }
+          gone = uShat > 0.001 ? step(lgHash(cid + 5.3), uShat) : 0.0;
+          crk = uCrack > 0.001 ? (1.0 - smoothstep(0.0, 0.07, sqrt(d2) - sqrt(d1))) * step(lgHash(cid * 1.7), uCrack * 1.15) : 0.0;
         }
-        /* แตกทีละชิ้น (ชิ้น = เซลล์ voronoi) สุ่มลำดับ · ร้าว = ขอบเซลล์ ปรากฏทีละเส้นตาม uCrack */
-        float gone = step(lgHash(cid + 5.3), uShat);
-        float crk = (1.0 - smoothstep(0.0, 0.07, sqrt(d2) - sqrt(d1))) * step(lgHash(cid * 1.7), uCrack * 1.15);
         float fillM = 1.0 - smoothstep(uClayY - 2.0, uClayY + 2.0, vLocal.y);
         float cm = clamp(uClay, 0.0, 1.0) * fillM * (1.0 - gone);
         float lam = 0.5 + 0.5 * max(dot(n, normalize(vec3(-0.45, 0.6, 0.75))), 0.0);

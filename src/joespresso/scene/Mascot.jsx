@@ -1218,6 +1218,8 @@ export function Mascot({
       const nHead = nRaw.clone().applyQuaternion(TMP_Q.copy(relRot).invert())
       if (Math.abs(nHead.x) > Math.abs(nHead.z)) nHead.set(Math.sign(nHead.x), 0, 0)
       else nHead.set(0, 0, Math.sign(nHead.z))
+      /** ทิศหน้าในพิกัดของหัวเอง (ก่อนหมุนเข้า parent) — ใช้กับผิวไล่เฉด (ดู applySkinGrad) */
+      const nLocal = nHead.clone()
       const n = nHead.applyQuaternion(relRot).setY(0).normalize()
       const sizeW = hb.getSize(new THREE.Vector3()).multiply(relScale)
       // กว้าง = ด้านที่ตั้งฉากกับทิศหน้าในระนาบนอน, ลึก = ด้านตามทิศหน้า
@@ -1266,7 +1268,7 @@ export function Mascot({
       plane.userData.basePos = plane.position.clone()
       plane.userData.baseQuat = plane.quaternion.clone()
 
-      const face = { group: plane, W, H, canvas, ctx: canvas.getContext('2d'), tex, size }
+      const face = { group: plane, W, H, canvas, ctx: canvas.getContext('2d'), tex, size, head, hb: hb.clone(), nLocal }
       rig.current.face = face
       // ตาดำเดิมของ GLB ไม่ใช้ในหน้าแบบนี้
       parts.eye.forEach((e) => {
@@ -4395,11 +4397,46 @@ export function Mascot({
       const figma = face.group.userData.faceStyle === 'figma'
       /* shut (0..1, ไม่ส่ง = 0): หลับตายิ้ม — ครึ่งแรกตาขาวยุบลงหาฐาน · เกินครึ่งวาดเป็นเส้นโค้ง "^" แทนตา (ท่าเตรียมพุ่งของ skate) */
       const shut = fp.shut ?? 0
+      /*
+       * lid (0..1, ไม่ส่ง = 0): หนังตาบนลดลงมาตัดตาขาวจากบน — หน้ายิ้มเจ้าเล่ห์ของ favicon (Joe 2026-12-07)
+       * ตัดเป็นเส้นตรงขวาง (เอียงได้ด้วย lidTilt เรเดียน ข้างนอกตกลง) มีขอบหนังตาสีเข้ม · ลูกตาดำอยู่ใต้หนังตา
+       */
+      const lid = fp.lid ?? 0
+      /*
+       * blush (0..1, ไม่ส่ง = 0): แก้มชมพูฟุ้งใต้ตาค่อนไปทางหางตา · shine (0..1): ประกายขาวในลูกตาดำ — ยิ้มน่ารักของ favicon
+       * (Joe 2026-12-07) วาดแก้มก่อนตา ตาจึงทับแก้มเสมอ
+       */
+      const blush = fp.blush ?? 0
+      const shine = fp.shine ?? 0
+      if (!figma && blush > 0) {
+        for (const side of [-1, 1]) {
+          const bx = X(side * (gap + eyeR * 0.15))
+          const by = Y(baseY - eyeR * 0.95)
+          const br = eyeR * 0.85 * sx
+          ctx.save()
+          ctx.translate(bx, by)
+          ctx.scale(1, 0.62)
+          const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, br)
+          gr.addColorStop(0, `rgba(255,110,140,${(0.55 * blush).toFixed(3)})`)
+          gr.addColorStop(1, 'rgba(255,110,140,0)')
+          ctx.fillStyle = gr
+          ctx.beginPath()
+          ctx.arc(0, 0, br, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.restore()
+        }
+      }
       for (const side of figma ? [] : [-1, 1]) {
+        /*
+         * สีหน้าไม่สมมาตร (ไม่ส่ง = เหมือนกันสองข้าง): eyeScaleL/R ขนาดตา · lidL/R หนังตาบน · browYR/browTiltR คิ้วข้างขวา
+         * ใช้กับท่าสงสัย "ตาข้างโต ข้างหรี่ คิ้วขมวด" (Joe 2026-12-07 ฉาก AI slop)
+         */
+        const es = side < 0 ? (fp.eyeScaleL ?? 1) : (fp.eyeScaleR ?? 1)
+        const lidS = side < 0 ? (fp.lidL ?? lid) : (fp.lidR ?? lid)
         const cx = X(side * gap)
         const cy = Y(baseY)
-        const rx = eyeR * sx
-        const ry = eyeR * sy * k * Math.max(0.12, 1 - 2 * shut)
+        const rx = eyeR * sx * es
+        const ry = eyeR * sy * es * k * Math.max(0.12, 1 - 2 * shut)
         if (shut > 0.5) {
           ctx.save()
           ctx.beginPath()
@@ -4412,23 +4449,105 @@ export function Mascot({
         } else {
         // ตาขาว: ครึ่งวงกลม (วงรีตามสัดส่วนพิกเซล) ฐานแบนที่ cy — กระพริบ = ry ยุบลงหาฐาน
         ctx.save()
+        /* หนังตา: ตัดส่วนบนของตาทิ้ง (โปร่ง เห็นผิวหัวจริงข้างหลัง สีจึงตรงกับหัวทุกแสง) */
+        const lidY = cy - Math.max(0.5, ry) * (1 - lidS)
+        /*
+         * cheek (0..1, ไม่ส่ง = 0): หนังตาล่างดันขึ้นเป็นครึ่งวงรีจากฐานตา — ตาหยีตอนยิ้ม (Joe 2026-12-07)
+         * เจาะวงรีออกจากตาด้วย clip แบบ evenodd (เห็นผิวหัวจริงข้างหลัง) · ยอดวงรีสูง cheek × ความสูงตา
+         */
+        const cheek = fp.cheek ?? 0
+        if (cheek > 0) {
+          ctx.beginPath()
+          ctx.rect(cx - rx * 2, cy - ry * 3, rx * 4, ry * 4)
+          ctx.ellipse(cx, cy, rx * 1.08, Math.max(0.5, ry) * cheek, 0, 0, Math.PI * 2)
+          ctx.clip('evenodd')
+        }
+        if (lidS > 0) {
+          const m = ctx.getTransform()
+          ctx.translate(cx, lidY)
+          ctx.rotate(side * (fp.lidTilt ?? 0))
+          ctx.beginPath()
+          ctx.rect(-rx * 2, 0, rx * 4, ry * 3)
+          ctx.setTransform(m)
+          ctx.clip()
+        }
         ctx.beginPath()
         ctx.ellipse(cx, cy, rx, Math.max(0.5, ry), 0, Math.PI, 0, false)
         ctx.closePath()
-        ctx.fillStyle = '#ffffff'
+        /*
+         * eyeShade (0..1, ไม่ส่ง = 0): ตามีมิติ — ตาขาวมีเงาจากหนังตาบน (เทาอมม่วงที่ขอบบน จางลงถึงกลางตา)
+         * ลูกตาดำสว่างขึ้นทางล่าง (แสงสะท้อนในตา) แทนสีแบนทั้งดวง (Joe 2026-12-07: "ดูแบนมาก")
+         */
+        const eyeShade = fp.eyeShade ?? 0
+        const eyeTop = cy - Math.max(0.5, ry)
+        /* eyeWhite: สีตาขาว (ไม่ส่ง = ขาวล้วนแบบ hero) — ref ใช้ขาวอมม่วงอ่อน ตาไม่จ้าเกินผิว */
+        ctx.fillStyle = fp.eyeWhite ?? '#ffffff'
         ctx.fill()
+        if (eyeShade > 0) {
+          const gw = ctx.createLinearGradient(0, eyeTop, 0, cy)
+          gw.addColorStop(0, `rgba(120,104,150,${eyeShade.toFixed(3)})`)
+          gw.addColorStop(0.6, 'rgba(120,104,150,0)')
+          ctx.fillStyle = gw
+          ctx.fill()
+        }
         // ลูกตาดำอาศัยอยู่ในตาขาว: clip ด้วยรูปตาขาว แล้วค่อยวาด
         ctx.clip()
         ctx.beginPath()
-        ctx.ellipse(cx + px * sx, cy - py * sy * k, pr * sx, Math.max(0.5, pr * sy * k), 0, 0, Math.PI * 2)
-        ctx.fillStyle = '#262424'
+        ctx.ellipse(cx + px * sx, cy - py * sy * k, pr * sx * es, Math.max(0.5, pr * sy * k * es), 0, 0, Math.PI * 2)
+        /*
+         * ลูกตาดำ: pupilColor = เนื้อกลาง · pupilRim = ขอบสี (ref: น้ำเงินเข้มขอบม่วง) · eyeShade = แสงสะท้อนนวลที่ก้นลูกตา
+         * ไม่ส่งสักตัว = ดำเรียบแบบ hero
+         */
+        const pupC = fp.pupilColor ?? '#262424'
+        const qx0 = cx + px * sx
+        const qy0 = cy - py * sy * k
+        if (fp.pupilRim) {
+          const gr = ctx.createRadialGradient(qx0, qy0 - pr * sy * 0.15, 0, qx0, qy0 - pr * sy * 0.15, pr * sx * 1.1)
+          gr.addColorStop(0, pupC)
+          gr.addColorStop(0.55, pupC)
+          gr.addColorStop(1, fp.pupilRim)
+          ctx.fillStyle = gr
+        } else ctx.fillStyle = pupC
         ctx.fill()
+        if (eyeShade > 0) {
+          const gl2 = ctx.createRadialGradient(qx0, qy0 + pr * sy * 0.75, 0, qx0, qy0 + pr * sy * 0.75, pr * sx * 0.95)
+          /* สี hex → "r,g,b" ตรง ๆ (THREE.Color แปลงเป็น linear — canvas ต้องการ sRGB) */
+          const gh = (fp.pupilGlow ?? '#9a86b8').replace('#', '')
+          const gcol = [0, 2, 4].map((i) => parseInt(gh.slice(i, i + 2), 16)).join(',')
+          gl2.addColorStop(0, `rgba(${gcol},${(0.75 * eyeShade).toFixed(3)})`)
+          gl2.addColorStop(1, `rgba(${gcol},0)`)
+          ctx.fillStyle = gl2
+          ctx.fill()
+        }
+        if (shine > 0 && k > 0.5) {
+          /* ประกาย: จุดใหญ่บนซ้าย + จุดเล็กล่างขวาของลูกตาดำ (ยังอยู่ใน clip รูปตาขาว) */
+          const qx = cx + px * sx
+          const qy = cy - py * sy * k
+          ctx.fillStyle = '#ffffff'
+          ctx.beginPath()
+          ctx.ellipse(qx - pr * sx * 0.32, qy - pr * sy * 0.42, pr * sx * 0.3 * shine, pr * sy * 0.3 * shine, 0, 0, Math.PI * 2)
+          ctx.fill()
+          ctx.beginPath()
+          ctx.ellipse(qx + pr * sx * 0.3, qy - pr * sy * 0.08, pr * sx * 0.13 * shine, pr * sy * 0.13 * shine, 0, 0, Math.PI * 2)
+          ctx.fill()
+        }
+        if (lidS > 0) {
+          /* ขอบหนังตาสีเข้ม — อยู่ใน clip รูปตาขาว + ใต้เส้นหนังตา จึงเห็นครึ่งล่างของเส้น */
+          ctx.translate(cx, lidY)
+          ctx.rotate(side * (fp.lidTilt ?? 0))
+          ctx.beginPath()
+          ctx.moveTo(-rx * 2, 0)
+          ctx.lineTo(rx * 2, 0)
+          ctx.lineWidth = eyeR * sx * 0.32
+          ctx.strokeStyle = '#262424'
+          ctx.stroke()
+        }
         ctx.restore()
         }
         // คิ้ว: ส่วนโค้งด้านบน หนา ~0.22 ของรัศมี เอียงเข้าหาหางตา
         ctx.save()
-        ctx.translate(cx, Y(browY))
-        ctx.rotate(-side * browTilt)
+        ctx.translate(cx, Y(browY + (side > 0 ? (fp.browYR ?? 0) * H : 0)))
+        ctx.rotate(-side * (side > 0 ? (fp.browTiltR ?? browTilt) : browTilt))
         ctx.scale(1, browArc)
         ctx.beginPath()
         ctx.arc(0, 0, browR * sx, Math.PI * 1.15, Math.PI * 1.85)
@@ -4439,8 +4558,29 @@ export function Mascot({
         ctx.restore()
       }
       if (figma) drawFigmaFace(ctx, { X, Y, sx, sy, gap, eyeR, baseY, browY, mouthX, mouthY, k })
+      /*
+       * smile (0..1, ไม่ส่ง = 0): ปากยิ้มปิด เส้นโค้งหงาย แทนแท่งปากเปิด — หน้า favicon (Joe 2026-12-07)
+       * smileW = ครึ่งความกว้าง (หน่วย W) · smirk = มุมปากข้างหนึ่งยกขึ้น (−1..1) ยิ้มมุมปากแบบเจ้าเล่ห์
+       */
+      const smile = fp.smile ?? 0
+      if (!figma && smile > 0) {
+        const hw = (fp.smileW ?? 0.09) * W * sx
+        const mcx = X(mouthX)
+        const mcy = Y(mouthY)
+        const dip = hw * 0.9 * smile * breathe
+        const lift = hw * 0.45 * (fp.smirk ?? 0)
+        ctx.save()
+        ctx.beginPath()
+        ctx.moveTo(mcx - hw, mcy + lift)
+        ctx.quadraticCurveTo(mcx, mcy + dip * 2, mcx + hw, mcy - lift)
+        ctx.lineWidth = hw * (fp.smileThick ?? 0.34)
+        ctx.lineCap = 'round'
+        ctx.strokeStyle = '#7D2F1A'
+        ctx.stroke()
+        ctx.restore()
+      }
       // ปาก: แท่งมนแนวตั้ง + ลิ้นครึ่งวงกลมที่ก้น
-      if (!figma) {
+      if (!figma && !(smile > 0)) {
       const mw = mouthW * sx
       const mh = mouthH * sy
       const mcx = X(mouthX)
@@ -4457,7 +4597,25 @@ export function Mascot({
       ctx.fill()
       ctx.restore()
       }
+      /*
+       * edge (0..0.3 ของด้านแผ่น, ไม่ส่ง = 0): ลบลายที่อยู่ชิดขอบแผ่นแบบฟุ้ง — แผ่นหน้ากว้างเท่ากล่องหัว แต่ขอบหัวจริงโค้งมน
+       * มองเฉียง (favicon) ลายตรงขอบแผ่นลอยพ้นเส้นขอบหัว ดูไม่ติดผิว (Joe 2026-12-07) · ทำในพิกัดแผ่น ไม่ขึ้นกับการเลื่อนหน้า
+       */
+      const edge = fp.edge ?? 0
+      if (edge > 0) {
+        const e = edge * size
+        ctx.setTransform(1, 0, 0, 1, 0, 0)
+        ctx.globalCompositeOperation = 'destination-in'
+        ctx.filter = `blur(${(e * 0.35).toFixed(1)}px)`
+        ctx.fillStyle = '#000'
+        ctx.fillRect(e, e * 0.3, size - e * 2, size - e * 0.6)
+        ctx.filter = 'none'
+        ctx.globalCompositeOperation = 'source-over'
+      }
       tex.needsUpdate = true
+      /* skin (0..1): ผิวหัวไล่เฉด — สร้างวัสดุของหัวแยกครั้งแรกที่ขอ แล้วเขียน uniform ทุกเฟรม */
+      if ((fp.skin ?? 0) > 0 && !face.skinU) face.skinU = applySkinGrad(face)
+      if (face.skinU) writeSkinGrad(face.skinU, fp)
 
       // แผ่นหน้า: ยื่นออก/จมเข้า และก้ม-เงย/หันซ้ายขวา ของทั้งแผ่น (เลื่อน/เอียงทำใน canvas แล้ว)
       const g = face.group
@@ -4541,6 +4699,119 @@ export function Mascot({
       </mesh>
     </>
   )
+}
+
+/**
+ * ผิวหัวไล่เฉด (Joe 2026-12-07 ref githubuniverse: หน้า Mona ไล่ 3 สีบน→ล่าง + จุดแก้ม แล้วแต่งแสงตามความโค้งของหน้า)
+ * ของเราหัวเป็นกล่อง หน้าแบน — ใช้ทิศผิวสมมุติแบบหมอน (พองจากกลางหน้า) แทนความโค้งจริง
+ *
+ * ทำใน shader ของวัสดุหัว ไม่ใช่วาดบนแผ่นหน้า — สีจึงโดนแสงแบบผิวจริง และไล่ต่อเนื่องอ้อมขอบโค้งไปด้านข้าง
+ * (แผ่นหน้าแบนเลยขอบโค้งออกไป ทาสีบนแผ่นจะลอยพ้นขอบหัว) · วัสดุหัวแยกจากแขน/มือ (เดิมใช้ร่วมกันตามสีผิว)
+ *
+ * พิกัด: ตำแหน่งในพิกัดของ geometry หัว เทียบกล่องหัว → u (ข้าง, −1..1) v (สูง, −1 ล่าง..1 บน) · ผมคลุมถึงราว v 0.1
+ * สีที่ส่งมาเป็นสีที่ "อยากเห็นบนจอ" เทียบกับสีผิวที่เห็นตอนนี้ (skinBase) → แปลงเป็นตัวคูณสีเนื้อ (ช่องสี linear)
+ */
+function applySkinGrad(face) {
+  const { head, hb, nLocal } = face
+  const size = hb.getSize(new THREE.Vector3())
+  const side = new THREE.Vector3().crossVectors(nLocal, new THREE.Vector3(0, 1, 0)).normalize()
+  const U = {
+    uSkAmt: { value: 0 },
+    uSkTopC: { value: new THREE.Vector3(1, 1, 1) },
+    uSkMid: { value: new THREE.Vector3(1, 1, 1) },
+    uSkBot: { value: new THREE.Vector3(1, 1, 1) },
+    uSkCheekC: { value: new THREE.Vector3(1, 1, 1) },
+    /* แก้ม: x = ห่างกลางหน้า (u) · y = สูง (v) · z = แรง · w = รัศมี */
+    uSkCheek: { value: new THREE.Vector4(0.55, -0.6, 0.8, 0.38) },
+    /* โค้งหมอน: x = จุดนูนสุด u · y = จุดนูนสุด v · z = ความโค้ง · w = แรงแสงเงา */
+    uSkPillow: { value: new THREE.Vector4(0, -0.4, 1.4, 1) },
+    uSkC: { value: hb.getCenter(new THREE.Vector3()) },
+    uSkSide: { value: side },
+    uSkTop: { value: new THREE.Vector2(0, 0.1) },
+    uSkHalf: { value: new THREE.Vector2((Math.abs(side.x) * size.x + Math.abs(side.z) * size.z) / 2, size.y / 2) },
+  }
+  const m = head.material.clone()
+  /* clone ยก userData มาแบบ JSON (rimU กลายเป็นของเปล่า rimApplied ค้าง true) — ล้างแล้วฉีด rim ใหม่ */
+  m.userData = {}
+  addRim(m, { color: '#FFF3DC', intensity: 0.5, power: 4.2 })
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r)
+    Object.assign(sh.uniforms, U)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSkP;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkP = position;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace(
+        '#include <common>',
+        [
+          '#include <common>',
+          'varying vec3 vSkP;',
+          'uniform float uSkAmt;',
+          'uniform vec3 uSkTopC;',
+          'uniform vec3 uSkMid;',
+          'uniform vec3 uSkBot;',
+          'uniform vec3 uSkCheekC;',
+          'uniform vec4 uSkCheek;',
+          'uniform vec4 uSkPillow;',
+          'uniform vec3 uSkC;',
+          'uniform vec3 uSkSide;',
+          'uniform vec2 uSkHalf;',
+          'uniform vec2 uSkTop;',
+        ].join('\n'),
+      )
+      .replace(
+        '#include <color_fragment>',
+        [
+          '#include <color_fragment>',
+          'vec3 skD = vSkP - uSkC;',
+          'float skU = dot(skD, uSkSide) / uSkHalf.x;',
+          'float skV = skD.y / uSkHalf.y;',
+          /* ไล่ 3 สีจากแนวผมลงคาง (t = 0 ที่แนวผม, 1 ที่ก้นกล่องหัว) */
+          'float skT = clamp((uSkTop.y - skV) / (uSkTop.y + 1.0), 0.0, 1.0);',
+          'vec3 skM = mix(uSkTopC, uSkMid, smoothstep(0.05, 0.45, skT));',
+          'skM = mix(skM, uSkBot, smoothstep(0.5, 1.0, skT));',
+          /* จุดแก้มสองข้าง (สมมาตรด้วย abs(u)) */
+          'float skCk = smoothstep(uSkCheek.w, 0.0, length(vec2(abs(skU) - uSkCheek.x, (skV - uSkCheek.y) * 1.2)));',
+          'skM = mix(skM, uSkCheekC, skCk * uSkCheek.z);',
+          /*
+           * โค้งหมอน: ทิศผิวสมมุติที่พองออกจากกลางหน้า — กล่องหัวแบน แสงจริงตกเท่ากันทั้งหน้า จึงแต่งแสงจากทิศนี้แทน
+           * หันหาแสงบนหน้า = สว่าง ขอบ/ล่าง = มืด + ไฮไลต์คมบนโหนก (แบบหน้าโค้งของ ref)
+           */
+          'vec3 skN = normalize(vec3((skU - uSkPillow.x) * uSkPillow.z, (skV - uSkPillow.y) * uSkPillow.z * 1.15, 1.0));',
+          'float skL = max(0.0, dot(skN, normalize(vec3(0.1, 1.0, 1.0))));',
+          'float skH = pow(max(0.0, dot(skN, normalize(vec3(0.0, 0.55, 1.0)))), 12.0);',
+          'skM *= mix(1.0 - 0.28 * uSkPillow.w, 1.0 + 0.1 * uSkPillow.w, skL) + skH * 0.35 * uSkPillow.w;',
+          /* เงาใต้ผม: ผิวช่วงที่ชิดแนวผม (uSkTop.y) มืดลง — ผมยื่นบังแสงจากบน หน้าเลยมีความลึกใต้ผม */
+          'skM *= 1.0 - uSkTop.x * smoothstep(uSkTop.y - 0.4, uSkTop.y, skV);',
+          'diffuseColor.rgb *= mix(vec3(1.0), skM, uSkAmt);',
+        ].join('\n'),
+      )
+  }
+  m.customProgramCacheKey = () => 'rim-aa1|skin-grad4'
+  head.material = m
+  return { U, m, key: '' }
+}
+
+const SKIN_A = new THREE.Color()
+const SKIN_B = new THREE.Color()
+function writeSkinGrad(st, fp) {
+  st.U.uSkAmt.value = fp.skin ?? 0
+  st.U.uSkTop.value.set(fp.skinHair ?? 0, fp.skinHairY ?? 0.1)
+  st.U.uSkCheek.value.set(fp.cheekX ?? 0.55, fp.cheekY ?? -0.6, fp.cheekAmt ?? 0.8, fp.cheekR ?? 0.38)
+  st.U.uSkPillow.value.set(fp.skinAtX ?? 0, fp.skinAtY ?? -0.4, fp.pillow ?? 1.4, fp.pillowLight ?? 1)
+  const key = `${fp.skinBase}|${fp.skinTop}|${fp.skinMid}|${fp.skinBot}|${fp.skinCheek}`
+  if (key === st.key) return
+  st.key = key
+  SKIN_B.set(fp.skinBase ?? '#EEB49C')
+  const ratio = (hex, out) => {
+    SKIN_A.set(hex)
+    out.set(SKIN_A.r / Math.max(1e-4, SKIN_B.r), SKIN_A.g / Math.max(1e-4, SKIN_B.g), SKIN_A.b / Math.max(1e-4, SKIN_B.b))
+  }
+  ratio(fp.skinTop ?? '#F7C9B2', st.U.uSkTopC.value)
+  ratio(fp.skinMid ?? '#EFB39C', st.U.uSkMid.value)
+  ratio(fp.skinBot ?? '#E99A92', st.U.uSkBot.value)
+  ratio(fp.skinCheek ?? '#F39A8E', st.U.uSkCheekC.value)
 }
 
 useGLTF.preload(MODEL)

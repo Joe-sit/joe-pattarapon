@@ -56,7 +56,11 @@ float ps_bank(float x, float base, float amp, float k, float t) {
  * px = ขนาดช่อง (px CSS) · H = ความสูงแคนวาส (px CSS) · T = เวลาของแถบเมฆ · par = parallax (−1..1)
  * dith = ตัวคูณความแรงลาย
  */
-vec3 ps_sky(vec2 cell, float px, float H, float T, vec2 par, float dith) {
+/**
+ * โครงของฟ้า (ไม่รวมสี) — x = ตำแหน่งบนทางลาดสี (0 บน → 1 ล่าง รวมขั้นแถบเมฆ) · y = เนื้อแถบนุ่ม (dn) · z = จำนวนขั้นแถบ (lift)
+ * แยกออกมาให้ฟ้าที่เปลี่ยนสีตามเวลา (sections/hero/FallSky — จานสีตามชั่วโมงแบบ agentes) ใช้โครงเดียวกันแต่ลงสีของตัวเอง
+ */
+vec3 ps_skyF(vec2 cell, float px, float H, float T, vec2 par) {
   vec2 c = (cell + 0.5) * px;
   float h = c.y / H;
   float x = c.x / H;
@@ -68,9 +72,13 @@ vec3 ps_sky(vec2 cell, float px, float H, float T, vec2 par, float dith) {
   lift += step(ps_bank(x - par.x * 0.09, 0.8 + par.y * 0.028, 0.1, 1.5, -tt * 0.5), h) * 1.5;
   float f = h * 0.86 - 0.02 + lift * 0.035;
   float dn = smoothstep(0.42, 0.72, ps_fbm2(vec2(x * 1.3 + tt * 0.25 - par.x * 0.04, h * 3.4 + par.y * 0.03)));
-  vec3 vs = pow(ps_ramp(f), vec3(1.0 / 2.2));
-  vs += dn * 0.035;
-  float amp = (0.012 + 0.06 * dn + 0.013 * lift) * dith;
+  return vec3(f, dn, lift);
+}
+vec3 ps_sky(vec2 cell, float px, float H, float T, vec2 par, float dith) {
+  vec3 s = ps_skyF(cell, px, H, T, par);
+  vec3 vs = pow(ps_ramp(s.x), vec3(1.0 / 2.2));
+  vs += s.y * 0.035;
+  float amp = (0.012 + 0.06 * s.y + 0.013 * s.z) * dith;
   return vs + (ps_bayer4(cell) - 0.5) * amp;
 }
 /**
@@ -103,9 +111,18 @@ vec4 ps_clouds(vec2 cc, vec2 cell, vec2 res, float t, float rise) {
   for (int i = 0; i < 4; i++) {
     float fi = float(i) + 0.5;
     float k = ps_hash(vec2(fi, 3.1));
-    float w = mix(120.0, 300.0, k);
-    float spanX = res.x + w * 2.0;
-    float x = mod(ps_hash(vec2(fi, 7.7)) * spanX + t * mix(3.0, 9.0, k), spanX) - w;
+    /* จอแคบ (มือถือ) ก้อนเล็กลง — ก้อน 300 px บนจอ 390 px กินกลางจอทั้งก้อน */
+    float w = mix(120.0, 300.0, k) * clamp(res.x / 1200.0, 0.5, 1.0);
+    /*
+     * อยู่แต่ขอบจอ (Joe 2026-12-07 "เมฆหลังควรกระจายไปอยู่ขอบ ๆ ตอนนี้มันกลางเยอะ"): ก้อนคู่อยู่ซ้าย ก้อนคี่อยู่ขวา
+     * แต่ละก้อนลอยไปทางขวาในแถบของฝั่งตัวเอง (กว้าง 30% ของจอ + ส่วนที่ล้นขอบ) แล้ววนกลับ — จุดวนอยู่ที่ขอบด้านใน
+     * ซึ่งจางหมดแล้ว (side ข้างล่าง) และนอกจอ จึงไม่เห็นก้อนโผล่/หาย · เดิมลอยข้ามทั้งจอ ผ่านกลางทุกก้อน
+     */
+    float band = res.x * 0.3 + w * 0.6;
+    float bx = mod(ps_hash(vec2(fi, 7.7)) * band + t * mix(3.0, 9.0, k), band);
+    float x = mod(float(i), 2.0) < 0.5 ? bx - w * 0.6 : res.x * 0.7 + bx;
+    /* จางเข้า/ออกที่ปลายแถบ — ตอนวนกลับไม่มีก้อนกระโดด (ฝั่งซ้ายจางที่ขอบด้านใน · ฝั่งขวาจางเข้าที่ขอบด้านใน) */
+    float life = smoothstep(0.0, 0.15, bx / band) * smoothstep(1.0, 0.8, bx / band);
     float spanY = res.y + w;
     float y = mod(ps_hash(vec2(fi, 5.2)) * spanY - rise * mix(0.55, 1.0, k), spanY) + w * 0.3;
     vec2 p = vec2(cc.x - x, y - cc.y);
@@ -115,8 +132,8 @@ vec4 ps_clouds(vec2 cc, vec2 cell, vec2 res, float t, float rise) {
     float cov = 1.0 - smoothstep(-10.0, 4.0, d);
     /* cov > ลำดับ (ไม่ใช่ ≥) — ช่องลำดับ 0 นอกก้อนจะได้ไม่ติดเป็นกรอบจุดรอบก้อน */
     /* จางลง และหายกลางจอ (ของในเรื่องอยู่กลางจอ) — เมฆเป็นฉากหลังเงียบ ๆ ที่ขอบ */
-    float side = smoothstep(0.12, 0.38, abs(cc.x / res.x - 0.5));
-    float a = step(ps_bayer4(cell) + 0.001, cov * side) * mix(0.35, 0.55, k);
+    float side = smoothstep(0.2, 0.36, abs(cc.x / res.x - 0.5));
+    float a = step(ps_bayer4(cell) + 0.001, cov * side * life) * mix(0.35, 0.55, k);
     if (a <= 0.0) continue;
     vec3 c = mix(vec3(0.80, 0.88, 1.0), vec3(0.96, 0.975, 1.0), smoothstep(0.0, w * 0.32, p.y));
     o.rgb = c * a + o.rgb * (1.0 - a);

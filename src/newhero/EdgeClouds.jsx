@@ -109,7 +109,8 @@ export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff
       new THREE.ShaderMaterial({
         uniforms: {
           uTop: { value: new THREE.Color(tint) },
-          uBot: { value: new THREE.Color('#8fb2de') },
+          /* ร่องเงาเป็นฟ้าอิ่ม (เดิม #8fb2de ผสมขาวแล้วออกเทา) */
+          uBot: { value: new THREE.Color('#9fc8f4') },
           uShade: { value: 1 },
           /**
            * 1 = ภาพเวกเตอร์แบน: สองสีตัดขอบ (ตัวขาว / ท้องฟ้าอ่อน) ไม่มีไล่เฉด ไม่มีขอบสว่าง
@@ -168,20 +169,26 @@ export function EdgeClouds({ dist = 15, scale = 1, drift = 0.02, tint = '#ffffff
               gl_FragColor = vec4(mix(uFlatBot, uTop, smoothstep(-0.3 - fa, -0.3 + fa, fk)), 1.0);
               return;
             }
+            /*
+             * เมฆการ์ตูนลงเฉดคม (Joe 2026-12-07 "เมฆของจอไม่เลิศ" — แบบเดิมไล่ยาวทั้งก้อน ท้องเทาหม่น ลูกกลืนกันเป็นก้อนเดียว)
+             * สามชั้นตัดขอบนุ่ม: ยอดขาว · กลางฟ้าจาง · ร่องเงาฟ้าอิ่ม (ไม่ใช่เทา) — แต่ละลูกได้เงาของตัวเอง
+             * รอยต่อระหว่างลูกจึงเป็นลอนเมฆชัด ๆ แบบของอื่นใน hero ที่ลงเฉดคม · ขอบรับแสงฟ้าให้ก้อนไม่ทึบ
+             */
             vec3 n = normalize(vN);
-            /* ไฟเฉียงบนซ้ายหน้า — พิกัดสายตา ก้อนจึงได้แสงเท่ากันทุกมุมกล้อง */
-            vec3 L = normalize(vec3(-0.42, 0.82, 0.52));
-            float ndl = dot(n, L) * 0.5 + 0.5;
-            /* ช่วงกว้าง = ไล่เฉดยาว ๆ ทั้งก้อน ถ้าช่วงแคบ แต่ละลูกจะไล่ครบเฉดในตัวเอง
-               แล้วรอยต่อระหว่างลูกกลายเป็นเส้นสว่างชนเส้นมืด */
-            float sky = smoothstep(-1.0, 1.1, n.y);
-            /* ไฟเฉียงใส่น้อย ๆ พอให้รู้ทิศ — ใส่มากแล้วลูกที่หันคนละทางต่างค่ากันจนเห็นรอยต่อ */
-            float k = mix(sky, ndl, 0.26);
-            /* ยกพื้นขึ้นก่อนผสม — ท้องเมฆต้องเป็นฟ้าอ่อน ไม่ใช่เทาสกปรก */
-            k = mix(0.46, 1.0, k);
-            vec3 col = mix(uBot, uTop, clamp(k * uShade, 0.0, 1.0));
-            float fres = pow(1.0 - clamp(dot(n, normalize(vV)), 0.0, 1.0), 3.0);
-            col = mix(col, uTop, fres * 0.12);
+            /*
+             * ไฟจากฟ้าตรง ๆ (ไม่เอียงซ้าย/ขวา) — ก้อนเกาะขอบจอ เห็นแค่ด้านที่หันเข้ากลางจอ ไฟเอียงข้างใดข้างหนึ่ง
+             * จะทำให้ก้อนฝั่งหนึ่งขาวล้วน อีกฝั่งเทาทั้งก้อน · ไฟจากบน = ท้องของทุกลูกเป็นเสี้ยวเงาทับลูกข้างล่าง
+             */
+            vec3 L = normalize(vec3(0.0, 0.9, 0.35));
+            float d = dot(n, L) * uShade;
+            float lit = smoothstep(0.04, 0.2, d);
+            float mid = smoothstep(-0.45, -0.25, d);
+            vec3 col = mix(uBot, mix(uBot, uTop, 0.72), mid);
+            col = mix(col, uTop, lit);
+            /* ท้องก้อนหันลงพื้น — อมฟ้าขึ้นอีกนิด (แสงสะท้อนจากฟ้าด้านล่าง) */
+            col = mix(col, uBot * 0.94, smoothstep(-0.2, -0.85, n.y) * 0.35);
+            float fres = pow(1.0 - clamp(dot(n, normalize(vV)), 0.0, 1.0), 2.4);
+            col = mix(col, uTop, fres * 0.45 * (1.0 - lit));
             gl_FragColor = vec4(col, 1.0);
           }
         `,

@@ -18,7 +18,12 @@ import { Logo } from '@/joespresso/Logo'
      และถอด <BubbleTraveler /> <WorkStory /> (มันอ่าน #what-i-do แล้วเล่นเรื่องเครื่องทับ section นั้น)
    · สำรับการ์ด: <BubbleTraveler /> + <SkillDeck id="what-i-do" /> (sections/skilldeck) */
 import { SkyStory } from '@/sections/skystory/SkyStory'
-import { SlopStory } from '@/sections/slopstory/SlopStory'
+/* ช่วงคั่น AI slop (sections/slopstory) ถอดออก (Joe 2026-12-07: "ย้อน เอา story device กลับมา") — โค้ดเก็บไว้
+   ใส่กลับ: import SlopStory แล้ววาง <SlopStory id="slop" /> ก่อน SkyStory และส่ง veil={false} ให้ SkyStory */
+/* ช่วงป้ายสามมิติ (sections/tagstory — Joe · UX/UI · 2+ Yrs · EXP) ถอดออก (Joe 2026-12-07 "เอาออก") — โค้ดเก็บไว้
+   ใส่กลับ: import TagStory แล้ววาง <TagStory id="tags" /> ก่อน BlindStory (ส่งต่อฟ้าแบบซ้อนใต้จอเหมือนเดิม) */
+/* เรื่องแอบมองลอดมู่ลี่ (sections/blindstory) ถอดออก เก็บไว้ใช้ทีหลัง (Joe 2026-12-07 "เก็บไว้ก่อน เดี๋ยวอาจได้ใช้")
+   ใส่กลับ: import BlindStory แล้ววาง <BlindStory id="blinds" /> ก่อน SkyStory และส่ง veil={false} ให้ SkyStory (มู่ลี่จบเป็นฟ้า) */
 import { BubbleTraveler } from '@/sections/hero/BubbleTraveler'
 import { WorkStory } from '@/sections/hero/WorkStory'
 import { WhatIDoCard } from '@/sections/whatidocard/WhatIDoCard'
@@ -39,7 +44,7 @@ import { heroView } from '@/newhero/heroView'
 import { ExperiencePortals } from '@/sections/portals/ExperiencePortals'
 import { fadeToArt, Headline3D, Headline3DField, useHeadlineArt } from '@/sections/hero/Headline3D'
 import { ScrollMouse } from '@/sections/hero/ScrollMouse'
-import { GithubIcon, InstagramIcon, LinkedinIcon } from '@/joespresso/Icons'
+import { GithubIcon, LinkedinIcon } from '@/joespresso/Icons'
 
 import heroLife from '@/assets/v2final/hero-life.svg'
 import heroBubble from '@/assets/v2final/hero-ideas-bubble.svg'
@@ -327,12 +332,10 @@ function NavFlip({ label }: { label: string }) {
 /**
  * โลโก้ JOE ที่เป็นแถบความคืบหน้าของหน้าไปในตัว (เห็นชัดตอนแถบหุบเป็นก้อน — สถานะ down)
  *   ตัวอักษรทั้งคำเป็นแก้วส้มจาง แล้วส้มเต็มไหลเติมจากซ้ายไปขวาตามระยะที่เลื่อน (J → ดอก → E)
- *   ดอกสี่กลีบ (ตัว O) หมุนตามการเลื่อน — เลื่อนเร็วดอกหมุนเร็ว หยุดเลื่อนดอกหยุด
  *   ถึงท้ายหน้า ดอกเด้งบานหนึ่งทีเป็นสัญญาณว่าอ่านจบ
  * สถานะ top/up โลโก้เป็นสีเต็มตามปกติ (ชั้นจางกลายเป็นทึบ) — ดู .v3-logo-* ใน portfolio2026final.css
  * รูปทรงเดียวกับ joespresso/Logo ทุกเส้น (mask ตัดมุม J กับช่องใน E) แต่ id ของ mask แยกของตัวเอง
  */
-const FLOWER_C = '122.3 41.5'
 /** ปลายทางของกลีบตัว O (ตรงกับ joespresso/Logo) — ท่าโผล่: ทุกกลีบเริ่มซ้อนกันกลางตัว O แล้วแยกออก หมุนเข้ามุม */
 const PETALS = [
   { cx: 117.717, cy: 62.9484, rx: 15.1684, ry: 18.4624, rot: 59.365 },
@@ -361,8 +364,8 @@ function LogoShapes({ flower }: { flower?: React.Ref<SVGGElement> }) {
       </g>
       {/* E: เผยจากซ้ายไปขวาด้วย clip แล้วช่องกลาง/ปากตัว E ค่อยงอก (ใน mask) */}
       <g clipPath="url(#v3p-e-reveal)">
-        <path d="M174 2H232V81H174V65H162V18H174Z" mask="url(#v3p-e)" />
-        <rect className="v3p-e-front" x="231" y="10" width="8" height="29" />
+        <path d="M174 2H232V81H174V61H162V22H174Z" mask="url(#v3p-e)" />
+        <rect className="v3p-e-front" x="231" y="10" width="8" height="31.5" />
       </g>
     </g>
   )
@@ -371,7 +374,7 @@ function LogoShapes({ flower }: { flower?: React.Ref<SVGGElement> }) {
 /**
  * โลโก้ JOE ที่เป็นแถบความคืบหน้าของหน้าไปในตัว (เห็นชัดตอนแถบหุบเป็นก้อน — สถานะ down)
  *   ตัวอักษรทั้งคำเป็นสีจาง แล้วสีเต็มไหลเติมจากซ้ายไปขวาตามระยะที่เลื่อน (J → ดอก → E)
- *   ดอกสี่กลีบ (ตัว O) หมุนหนึ่งรอบตลอดหน้า · ถึงท้ายหน้า ดอกเด้งบานหนึ่งที
+ *   ดอกสี่กลีบ (ตัว O) อยู่นิ่ง (ไม่หมุนตามการเลื่อนแล้ว) · ถึงท้ายหน้า ดอกเด้งบานหนึ่งที
  * สถานะ top/up โลโก้เป็นสีเต็มตามปกติ — ดู .v3-logo-* ใน portfolio2026final.css
  *
  * ท่าโผล่ (play) = ท่าประกอบตัวอักษรของสปแลช (components/JoeLettersSplash) ย่อมาไว้ในแถบ:
@@ -381,8 +384,6 @@ function LogoShapes({ flower }: { flower?: React.Ref<SVGGElement> }) {
  */
 function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: number) => void) | null>; play: boolean; onBuilt: () => void }) {
   const fill = useRef<SVGRectElement>(null)
-  const ghost = useRef<SVGGElement>(null)
-  const solid = useRef<SVGGElement>(null)
   const root = useRef<SVGSVGElement>(null)
   const built = useRef(onBuilt)
   built.current = onBuilt
@@ -391,10 +392,7 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
     bind.current = (p) => {
       /* เติมจากขอบซ้ายของ J (x −10) ถึงปลาย E (x 249) */
       fill.current?.setAttribute('width', String(259 * p))
-      /* หนึ่งรอบทั้งหน้า — สองรอบหมุนเร็วจนดึงสายตาตอนเลื่อน */
-      const rot = `rotate(${(p * 360).toFixed(2)} ${FLOWER_C})`
-      ghost.current?.setAttribute('transform', rot)
-      solid.current?.setAttribute('transform', rot)
+      /* ดอก (ตัว O) ไม่หมุนตามการเลื่อนแล้ว — Joe 2026-12-07 "เอาที่ o หมุน ๆ ตอน scroll ออกไป" (เดิม rotate(p·360) รอบ FLOWER_C) */
       root.current?.classList.toggle('is-done', p > 0.995)
     }
     return () => {
@@ -417,13 +415,13 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
         return
       }
       gsap.set('.v3p-e-reveal', { attr: { x: 174, width: 4 } })
-      gsap.set('.v3p-e-counter', { scaleX: 0, svgOrigin: '185 26' })
+      gsap.set('.v3p-e-counter', { scaleX: 0, svgOrigin: '185 27' })
       gsap.set('.v3p-e-opening', { x: 60 })
-      gsap.set('.v3p-e-front', { scaleX: 0, svgOrigin: '232 24.5' })
+      gsap.set('.v3p-e-front', { scaleX: 0, svgOrigin: '232 25.75' })
       gsap.set('.v3p-bullet', { opacity: 0, attr: { cx: 173, r: 1 } })
       petals.forEach((e) => gsap.set(e, { attr: { cx: 122, cy: 42 }, rotation: 0, opacity: 0 }))
       gsap.set('.v3p-j-body', { y: -100 })
-      gsap.set('.v3p-j-hook', { scale: 0, svgOrigin: '34 31' })
+      gsap.set('.v3p-j-hook', { scale: 0, svgOrigin: '32 31' })
       gsap.set('.v3p-j-corner', { scale: 0, svgOrigin: '0 0' })
       gsap.set('.v3p-slide', { x: SLIDE_FROM, opacity: 0 })
       if (!play) return
@@ -463,13 +461,14 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
       <defs>
         <mask id="v3p-j" maskUnits="userSpaceOnUse" x="-10" y="-10" width="259" height="104">
           <rect x="-10" y="-10" width="259" height="104" fill="white" />
-          <path className="v3p-j-hook" d="M41 55C36.5817 55 33 51.4183 33 47L33 30L49 30L49 47C49 51.4183 45.4183 55 41 55Z" fill="black" />
-          <rect className="v3p-j-corner" x="-1" y="-1" width="35" height="32" fill="black" />
+          <path className="v3p-j-hook" d="M31 30H55V48A12 12 0 0 1 31 48Z" fill="black" />
+          {/* ตัดมุมเลยขอบตัว J ออกไปถึงขอบ viewBox — ที่ −1 ขอบ mask กับขอบตัวตกพิกเซลเดียวกันบนจอ DPR 1 เหลือเส้นจางรอบมุม (Joe 2026-12-07) */}
+          <rect className="v3p-j-corner" x="-10" y="-10" width="42" height="41" fill="black" />
         </mask>
         <mask id="v3p-e" maskUnits="userSpaceOnUse" x="-10" y="-10" width="259" height="104">
           <rect x="-10" y="-10" width="259" height="104" fill="white" />
-          <rect className="v3p-e-counter" x="185" y="18" width="35" height="16" rx="8" fill="black" />
-          <path className="v3p-e-opening" d="M185 57C185 52.5817 188.582 49 193 49H239V65H193C188.582 65 185 61.4183 185 57Z" fill="black" />
+          <rect className="v3p-e-counter" x="185" y="22" width="31" height="10" rx="5" fill="black" />
+          <path className="v3p-e-opening" d="M190 51H239V61H190A5 5 0 0 1 190 51Z" fill="black" />
         </mask>
         <clipPath id="v3p-e-reveal">
           <rect className="v3p-e-reveal" x="162" y="0" width="89" height="84" />
@@ -479,10 +478,10 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
         </clipPath>
       </defs>
       <g className="v3-logo-ghost">
-        <LogoShapes flower={ghost} />
+        <LogoShapes />
       </g>
       <g className="v3-logo-solid" clipPath="url(#v3p-fill)">
-        <LogoShapes flower={solid} />
+        <LogoShapes />
       </g>
     </svg>
   )
@@ -643,11 +642,10 @@ function CommentPin({
 }
 
 /** คำว่า LIFE — ภาพเวกเตอร์เดิมกันที่ไว้ในผัง ส่วนที่เห็นจริงคือทรงสามมิติในแคนวาสหัวเรื่อง */
-/** โซเชียลของการ์ด hero — ลิงก์จริง (SITE) */
+/** โซเชียลของการ์ด hero — ลิงก์จริง (SITE) · Instagram ถอดออก (Joe 2026-12-07 "เอา ig ออก") */
 const HERO_SOCIAL = [
   { name: 'GitHub', Icon: GithubIcon, href: 'https://github.com/Joe-sit' },
   { name: 'LinkedIn', Icon: LinkedinIcon, href: SITE.linkedIn },
-  { name: 'Instagram', Icon: InstagramIcon, href: SITE.instagram },
 ]
 
 function LifeArt() {
@@ -1030,10 +1028,7 @@ export function Portfolio2026FinalPage() {
 
       {/* จอ What I do = ฉากมือชูจอ (sections/handcompose) พร้อมจังหวะเปิดตัวตอนเลื่อนเข้าจอ
           จอเดิม (ตัวละครในกรอบ + วงเล็บส้ม) ยังอยู่ที่ sections/whatidoscroll — สลับกลับได้ที่ import */}
-      {/* ช่วงคั่น AI slop → "I'm the differentiator." (ตาของ Joe บนจอดำ สีสาดเข้ามาแล้วตกตะกอนเป็นฟ้า) — ส่งต่อให้ฟ้าของ What I do */}
-      <SlopStory id="slop" />
-      {/* veil ปิด: ช่วงคั่นข้างบนจบที่ฟ้าพิกเซลแล้ว ไม่ต้องมีม่านขาวรับต่อจากม่านเมฆ */}
-      <SkyStory id="what-i-do" veil={false} />
+      <SkyStory id="what-i-do" />
       {/* ปุ่มค้นหาในฟองคำพูดยืดตัวมาเป็นหน้าต่างพอร์ทัลของจอนี้ (ดู hero/MacWindow) */}
       <WhatIDoCard id="what-i-do-windows" />
 

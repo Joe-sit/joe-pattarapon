@@ -3,6 +3,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Mascot } from '@/joespresso/scene/Mascot'
 import { CameraFX } from '@/newhero/CameraFX'
+import { facePoseFromTuner } from '@/newhero/HeroRider'
+import { getTuner } from '@/newhero/tuner'
 
 /**
  * โต๊ะปั้น favicon — แบบ githubuniverse.com: หน้าตัวละคร 3D ตัดใกล้โผล่จากมุม บนแถบสีรุ้งคลื่นซ้อนเป็นวง
@@ -20,7 +22,19 @@ const SIZE = 512
  * โหลดจาก URL ต้นทางตรง ๆ ไม่เก็บไฟล์ของเขาไว้ใน repo · หน้านี้มีแต่ตอน dev
  */
 const REF = 'https://static.rainfocus.com/github/universe26/static/staticfile/staticfile/universe-favicon_1779328442555001Oko0.png'
-const KEY = 'favicon-lab.v13'
+const KEY = 'favicon-lab.v14'
+/** รุ่นก่อน — ค่ากล้อง/แสง/พื้นที่จูนไว้ยกมาทั้งหมด ยกเว้นค่าหน้า (หน้าเปลี่ยนจากเจ้าเล่ห์เป็นยิ้มน่ารัก Joe 2026-12-07) */
+const OLD_KEY = 'favicon-lab.v13'
+const FACE_KEYS = ['heroFace', 'lid', 'lidTilt', 'smile', 'smileW', 'smirk', 'lookX', 'lookY'] as const
+const DEG = Math.PI / 180
+/** ค่าหน้าทั้งหมด — ปุ่ม "คืนค่าหน้า" คืนเฉพาะชุดนี้ (กล้อง/แสง/พื้นที่จูนไว้ไม่หาย) */
+const FACE_ALL = [
+  'heroFace', 'lid', 'lidTilt', 'smile', 'smileW', 'smirk', 'smileThick', 'blush', 'shine', 'lookX', 'lookY', 'faceX', 'faceY', 'edge',
+  'fEye', 'fGap', 'fEyeY', 'fPupil', 'fBrow', 'fBrowY', 'fBrowArc', 'fBrowTilt', 'fMouthX', 'fMouthY', 'fScale', 'fRotZ',
+  'skin', 'skinAtX', 'skinAtY', 'cheek', 'eyeShade', 'skinHair', 'skinHairY',
+  'pillow', 'pillowLight', 'cheekAmt', 'cheekX', 'cheekY', 'cheekR', 'skinTop', 'skinMid', 'skinBot', 'skinCheek',
+  'eyeWhite', 'pupilColor', 'pupilRim', 'pupilGlow',
+] as const
 
 type S = {
   fov: number
@@ -70,6 +84,53 @@ type S = {
   phase: number
   shade: number
   radius: number
+  heroFace: number
+  lid: number
+  lidTilt: number
+  smile: number
+  smileW: number
+  smirk: number
+  lookX: number
+  lookY: number
+  smileThick: number
+  blush: number
+  shine: number
+  faceX: number
+  faceY: number
+  edge: number
+  fEye: number
+  fGap: number
+  fEyeY: number
+  fPupil: number
+  fBrow: number
+  fBrowY: number
+  fBrowArc: number
+  fBrowTilt: number
+  fMouthX: number
+  fMouthY: number
+  fScale: number
+  fRotZ: number
+  cheek: number
+  eyeShade: number
+  skinHair: number
+  skinHairY: number
+  skin: number
+  skinAtX: number
+  skinAtY: number
+  pillow: number
+  pillowLight: number
+  cheekAmt: number
+  cheekX: number
+  cheekY: number
+  cheekR: number
+  skinTop: string
+  skinMid: string
+  skinBot: string
+  skinCheek: string
+  eyeWhite: string
+  pupilColor: string
+  pupilRim: string
+  pupilGlow: string
   fxColor: string
   bg: string
   colors: string[]
@@ -129,6 +190,72 @@ const DEFAULTS: S = {
   phase: 6.28,
   shade: 1,
   radius: 0.225,
+  /*
+   * หน้า: 1 = หน้าการ์ตูนของ hero (facePose ชุดเดียวกับ /2026-final) ทำหน้ายิ้มน่ารัก (Joe 2026-12-07 ref favicon githubuniverse)
+   * ตาเปิดเต็ม มองตรง มีประกาย · ปากยิ้มเส้นบางเล็ก ๆ เอียงนิด · แก้มชมพู · 0 = หน้าจาก GLB แบบเดิม
+   * (หนังตา lid / ยกมุมปาก smirk ยังอยู่ — ดันขึ้นได้ถ้าอยากได้หน้าเจ้าเล่ห์)
+   */
+  heroFace: 1,
+  lid: 0,
+  lidTilt: 0,
+  smile: 0.55,
+  smileW: 0.045,
+  smirk: 0.15,
+  lookX: 0.012,
+  lookY: 0.025,
+  smileThick: 0.26,
+  /* แก้มชมพูแบบวาดบนแผ่นหน้า — ปิดไว้ ใช้จุดแก้มในผิว (cheek*) ที่โดนแสงเงาเดียวกับผิวแทน */
+  blush: 0,
+  shine: 1,
+  /* เลื่อนทั้งหน้า (สัดส่วนแผ่น) — hero ดันหน้าไปขวา (fcX) ตามมุมกล้องของมัน · favicon มองอีกมุม ดึงกลับให้ลายอยู่บนผิวที่เห็น
+     ตำแหน่ง/สเกล/หมุน/ลบชิดขอบ = ค่าที่ Joe จูนเอง (2026-12-07) */
+  faceX: -0.055,
+  faceY: -0.025,
+  /* ลบลายชิดขอบแผ่นหน้า (ขอบหัวโค้ง มองเฉียงแล้วลายลอยพ้นขอบ) */
+  edge: 0,
+  /* ชิ้นหน้า (ตั้งต้น = ค่า fc* ของ hero ใน newhero/tuner.js) — ปรับเฉพาะ favicon ไม่กระทบ hero · หน่วยเดียวกับ tuner (×W / ×H / องศา) */
+  fEye: 0.09,
+  fGap: 0.145,
+  fEyeY: -0.24,
+  fPupil: 0.6,
+  fBrow: 0.07,
+  fBrowY: 0.1,
+  fBrowArc: 0.6,
+  fBrowTilt: 7,
+  fMouthX: 0,
+  fMouthY: -0.37,
+  fScale: 1.19,
+  fRotZ: 5,
+  /*
+   * ผิวหัวไล่เฉดแบบ favicon githubuniverse (Joe 2026-12-07) แต่เป็นสีผิวของเรา — สีที่ "เห็นบนจอ" เทียบสีผิวตอนนี้ (#EEB49C วัดจากภาพ)
+   * กลางหน้าสว่างอมพีช → ขอบ/แก้มอมชมพู → ล่างเข้มอุ่น · จุดสว่าง (skinAt) เป็นพิกัดกล่องหัว −1..1
+   */
+  /* หนังตาล่างดันขึ้น (ตาหยีตอนยิ้ม) — สัดส่วนความสูงตา */
+  cheek: 0.2,
+  /* มิติ (Joe 2026-12-07 "ดูแบนมาก"): เงาในตา · เงาใต้ผม (แรง, แนวผมในพิกัดกล่องหัว) · ไล่เฉดผิวคอนทราสต์สูงขึ้น */
+  eyeShade: 0.55,
+  skinHair: 0.32,
+  skinHairY: 0.12,
+  skin: 1,
+  /* จุดนูนสุดของหน้าแบบหมอน (พิกัดกล่องหัว) · ความโค้ง · แรงแสงเงาตามโค้ง — ref githubuniverse: หน้าโค้งจริง แสงตามทิศผิว */
+  skinAtX: 0,
+  skinAtY: -0.4,
+  pillow: 1.4,
+  pillowLight: 1,
+  /* ไล่ 3 สีแนวผม → คาง + จุดแก้ม (สีที่เห็นบนจอ เทียบผิวตอนนี้ #EEB49C) */
+  skinTop: '#f7c9b2',
+  skinMid: '#efb39c',
+  skinBot: '#e99a92',
+  skinCheek: '#f39a8e',
+  cheekAmt: 0.8,
+  cheekX: 0.55,
+  cheekY: -0.6,
+  cheekR: 0.38,
+  /* ตา: ขาวอมม่วงอ่อน · ลูกตาเข้มขอบสี · แสงนวลก้นลูกตา */
+  eyeWhite: '#f3eef8',
+  pupilColor: '#1d1527',
+  pupilRim: '#4c3a70',
+  pupilGlow: '#a08cc4',
   /* สีเงาตามของ githubuniverse จริง (ดูดสีจาก favicon 48px ของเขา ใบติดตัว → หาง) · พื้นนอกสุด = ชมพูของเขา */
   /* ดำ #180e27 ในภาพเขาคือผม/หัวของตัว Mona (ตัวแมว) ไม่ใช่เงา — ไม่เอา */
   colors: ['#bba00a', '#5fed83', '#583af7', '#c05200'],
@@ -139,6 +266,12 @@ const load = (): S => {
   try {
     const raw = localStorage.getItem(KEY)
     if (raw) return { ...DEFAULTS, ...JSON.parse(raw) }
+    const old = localStorage.getItem(OLD_KEY)
+    if (old) {
+      const o = JSON.parse(old)
+      for (const k of FACE_KEYS) delete o[k]
+      return { ...DEFAULTS, ...o }
+    }
   } catch {
     /* ไม่มีที่เก็บ — ใช้ค่าตั้งต้น */
   }
@@ -591,8 +724,68 @@ const download = (c: HTMLCanvasElement, name: string) =>
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
   }, 'image/png')
 
-type Num = Exclude<keyof S, 'colors' | 'fxColor' | 'bg'>
+type Num = Exclude<keyof S, 'colors' | 'fxColor' | 'bg' | ColorKey>
+type ColorKey = 'skinTop' | 'skinMid' | 'skinBot' | 'skinCheek' | 'eyeWhite' | 'pupilColor' | 'pupilRim' | 'pupilGlow'
 const GROUPS: { title: string; rows: [Num, string, number, number, number][] }[] = [
+  {
+    title: 'หน้า: ตำแหน่ง (ลากบนภาพก็ได้)',
+    rows: [
+      ['heroFace', 'หน้า hero', 0, 1, 1],
+      ['faceX', 'เลื่อนหน้า x', -0.3, 0.3, 0.005],
+      ['faceY', 'เลื่อนหน้า y', -0.3, 0.3, 0.005],
+      ['fScale', 'สเกลหน้า', 0.4, 2.5, 0.01],
+      ['fRotZ', 'หมุนหน้า°', -30, 30, 0.5],
+      ['edge', 'ลบชิดขอบ', 0, 0.3, 0.005],
+    ],
+  },
+  {
+    title: 'หน้า: ตา คิ้ว',
+    rows: [
+      ['fEye', 'ขนาดตา', 0.04, 0.2, 0.001],
+      ['fGap', 'ห่างตา', 0.06, 0.3, 0.001],
+      ['fEyeY', 'ตาสูง/ต่ำ', -0.45, 0.2, 0.005],
+      ['fPupil', 'ลูกตาดำ', 0.2, 0.95, 0.01],
+      ['fBrow', 'ขนาดคิ้ว', 0, 0.15, 0.001],
+      ['fBrowY', 'คิ้วสูง', 0, 0.3, 0.005],
+      ['fBrowArc', 'คิ้วโค้ง', 0.1, 1.5, 0.01],
+      ['fBrowTilt', 'คิ้วเอียง°', -30, 30, 0.5],
+    ],
+  },
+  {
+    title: 'หน้า: ผิว มิติ (สีผิว/สีตา อยู่ท้ายแผง)',
+    rows: [
+      ['skin', 'ไล่เฉด', 0, 1, 0.01],
+      ['pillow', 'ความโค้งหน้า', 0, 4, 0.05],
+      ['pillowLight', 'แสงเงาตามโค้ง', 0, 2, 0.01],
+      ['skinAtX', 'จุดนูน x', -1, 1, 0.01],
+      ['skinAtY', 'จุดนูน y', -1, 1, 0.01],
+      ['cheekAmt', 'แก้ม', 0, 1, 0.01],
+      ['cheekX', 'แก้มห่าง', 0, 1, 0.01],
+      ['cheekY', 'แก้มสูง', -1, 0.2, 0.01],
+      ['cheekR', 'แก้มกว้าง', 0.1, 0.8, 0.01],
+      ['skinHair', 'เงาใต้ผม', 0, 0.6, 0.01],
+      ['skinHairY', 'แนวผม', -0.6, 0.6, 0.01],
+      ['eyeShade', 'เงาในตา', 0, 1, 0.01],
+    ],
+  },
+  {
+    title: 'หน้า: สีหน้า',
+    rows: [
+      ['lid', 'หนังตา', 0, 0.9, 0.01],
+      ['lidTilt', 'หนังตาเอียง', -0.6, 0.6, 0.01],
+      ['cheek', 'หนังตาล่าง', 0, 0.9, 0.01],
+      ['lookX', 'เหลือบ x', -0.1, 0.1, 0.001],
+      ['lookY', 'เหลือบ y', -0.05, 0.05, 0.001],
+      ['smile', 'ยิ้ม', 0, 1, 0.01],
+      ['smileW', 'กว้างปาก', 0.02, 0.16, 0.001],
+      ['smirk', 'ยกมุมปาก', -1, 1, 0.01],
+      ['smileThick', 'หนาปาก', 0.1, 0.6, 0.01],
+      ['blush', 'แก้มชมพู', 0, 1, 0.01],
+      ['shine', 'ประกายตา', 0, 1.6, 0.01],
+      ['fMouthX', 'ปาก x', -0.2, 0.2, 0.005],
+      ['fMouthY', 'ปากสูง/ต่ำ', -0.5, 0, 0.005],
+    ],
+  },
   {
     title: 'กล้อง (มุมตัด)',
     rows: [
@@ -677,7 +870,66 @@ const GROUPS: { title: string; rows: [Num, string, number, number, number][] }[]
  * ให้หัวในปกตรงกับ favicon ที่จูนไว้ทุกค่า
  */
 /** face: หน้าการ์ตูนแบบ hero (facePose ของ Mascot) — ไม่ส่ง = หน้าตาจาก GLB แบบ favicon */
-export function FaviconScene({ s, spin, face }: { s: S; spin?: React.Ref<THREE.Group>; face?: object }) {
+export function FaviconScene({ s, spin, face: faceProp }: { s: S; spin?: React.Ref<THREE.Group>; face?: object }) {
+  /* หน้าที่ผู้เรียกส่งมา (NavHead3D) ชนะ · ไม่ส่ง = ตามค่าในหน้านี้ (heroFace) */
+  const smug = useMemo(
+    () =>
+      s.heroFace > 0.5
+        ? {
+            ...facePoseFromTuner(getTuner(), true),
+            eye: s.fEye,
+            gap: s.fGap,
+            eyeY: s.fEyeY,
+            pupil: s.fPupil,
+            brow: s.fBrow,
+            browY: s.fBrowY,
+            browArc: s.fBrowArc,
+            browTilt: s.fBrowTilt * DEG,
+            mouthX: s.fMouthX,
+            mouthY: s.fMouthY,
+            scale: s.fScale,
+            rotZ: s.fRotZ * DEG,
+            lid: s.lid,
+            lidTilt: s.lidTilt,
+            smile: s.smile,
+            smileW: s.smileW,
+            smirk: s.smirk,
+            smileThick: s.smileThick,
+            blush: s.blush,
+            shine: s.shine,
+            pupilX: s.lookX,
+            pupilY: s.lookY,
+            x: s.faceX,
+            y: s.faceY,
+            edge: s.edge,
+            cheek: s.cheek,
+            eyeShade: s.eyeShade,
+            skinHair: s.skinHair,
+            skinHairY: s.skinHairY,
+            skin: s.skin,
+            skinAtX: s.skinAtX,
+            skinAtY: s.skinAtY,
+            skinBase: '#eeb49c',
+            pillow: s.pillow,
+            pillowLight: s.pillowLight,
+            cheekAmt: s.cheekAmt,
+            cheekX: s.cheekX,
+            cheekY: s.cheekY,
+            cheekR: s.cheekR,
+            skinTop: s.skinTop,
+            skinMid: s.skinMid,
+            skinBot: s.skinBot,
+            skinCheek: s.skinCheek,
+            eyeWhite: s.eyeWhite,
+            pupilColor: s.pupilColor,
+            pupilRim: s.pupilRim,
+            pupilGlow: s.pupilGlow,
+          }
+        : null,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- ค่าหน้าทั้งชุด (FACE_ALL) เป็นคีย์เดียว
+    [FACE_ALL.map((k) => s[k]).join(',')],
+  )
+  const face = faceProp ?? smug ?? undefined
   const follow = useMemo(
     /* headFollow 0 = ไม่หันตามเมาส์เลย (ภาพ favicon ต้องนิ่งตามที่จูน) — เหลือแค่มุมหัวจากสไลเดอร์ */
     () => ({ headBaseYaw: s.headYaw, headBasePitch: s.headPitch, headBaseRoll: s.headRoll, headYaw: 0, headPitch: 0, headFollow: 0 }),
@@ -750,15 +1002,42 @@ export default function FaviconLab() {
   }, [ver, s.radius])
 
   const set = (k: Num, v: number) => setS((o) => ({ ...o, [k]: v }))
+  /** ลากหน้าบนภาพพรีวิว — จุดเริ่มลาก + ค่าเลื่อนหน้าตอนเริ่ม */
+  const faceDrag = useRef<{ x: number; y: number; fx: number; fy: number } | null>(null)
 
   return (
     /* สูงเท่าจอพอดี ไม่เลื่อนทั้งหน้า — แผงปรับค่าเลื่อนในตัวเอง พรีวิวจึงอยู่กับที่ระหว่างลากสไลเดอร์ */
     <div className="flex h-screen gap-6 overflow-hidden bg-[#eef0f4] p-6 font-mono text-[12px] text-[#16213e]">
       <div className="flex flex-col gap-4">
         <div className="flex items-start gap-4">
+        <div className="flex flex-col items-center gap-1">
+        {/* ลากบนภาพ = เลื่อนหน้า · ล้อเมาส์ = สเกลหน้า (หน้า hero เท่านั้น) */}
         <div
-          className="overflow-hidden bg-white shadow-[0_10px_40px_rgba(16,40,110,0.18)]"
-          style={{ width: SIZE, height: SIZE, borderRadius: s.radius * SIZE }}
+          className={`overflow-hidden bg-white shadow-[0_10px_40px_rgba(16,40,110,0.18)] ${s.heroFace > 0.5 ? 'cursor-grab active:cursor-grabbing' : ''}`}
+          style={{ width: SIZE, height: SIZE, borderRadius: s.radius * SIZE, touchAction: 'none' }}
+          onPointerDown={(e) => {
+            if (s.heroFace <= 0.5) return
+            e.currentTarget.setPointerCapture(e.pointerId)
+            faceDrag.current = { x: e.clientX, y: e.clientY, fx: s.faceX, fy: s.faceY }
+          }}
+          onPointerMove={(e) => {
+            const d = faceDrag.current
+            if (!d) return
+            /* หน่วยแผ่นหน้า: หัวกินราวครึ่งภาพ — ลาก 1 px ≈ 1/(SIZE·0.55) ของแผ่น */
+            const k = 1 / (SIZE * 0.55)
+            const r = (v: number) => Math.round(v * 1000) / 1000
+            setS((o) => ({ ...o, faceX: r(d.fx + (e.clientX - d.x) * k), faceY: r(d.fy - (e.clientY - d.y) * k) }))
+          }}
+          onPointerUp={() => {
+            faceDrag.current = null
+          }}
+          onPointerCancel={() => {
+            faceDrag.current = null
+          }}
+          onWheel={(e) => {
+            if (s.heroFace <= 0.5) return
+            setS((o) => ({ ...o, fScale: Math.round(Math.min(2.5, Math.max(0.4, o.fScale * (e.deltaY < 0 ? 1.04 : 1 / 1.04))) * 100) / 100 }))
+          }}
         >
           <Canvas
             dpr={1}
@@ -771,6 +1050,8 @@ export default function FaviconLab() {
           >
             <FaviconScene s={s} />
           </Canvas>
+        </div>
+          {s.heroFace > 0.5 && <span className="text-[10px] text-[#6b7280]">ลากบนภาพ = เลื่อนหน้า · ล้อเมาส์ = ย่อ/ขยายหน้า</span>}
         </div>
           {/* อ้างอิง — ขยายจาก 48 จริง (ภาพนุ่ม) ไว้เทียบองค์ประกอบ/สี */}
           <div className="flex flex-col items-center gap-2">
@@ -844,6 +1125,20 @@ export default function FaviconLab() {
           </section>
         ))}
         <section className="rounded-2xl bg-white p-4">
+          <h2 className="mb-2 font-bold">สีผิว (บน · กลาง · ล่าง · แก้ม)</h2>
+          <div className="flex gap-2">
+            {(['skinTop', 'skinMid', 'skinBot', 'skinCheek'] as const).map((k) => (
+              <input key={k} type="color" className="size-9 cursor-pointer" value={s[k]} onChange={(e) => setS((o) => ({ ...o, [k]: e.target.value }))} />
+            ))}
+          </div>
+          <h2 className="mt-3 mb-2 font-bold">สีตา (ตาขาว · ลูกตา · ขอบลูกตา · แสงก้นตา)</h2>
+          <div className="flex gap-2">
+            {(['eyeWhite', 'pupilColor', 'pupilRim', 'pupilGlow'] as const).map((k) => (
+              <input key={k} type="color" className="size-9 cursor-pointer" value={s[k]} onChange={(e) => setS((o) => ({ ...o, [k]: e.target.value }))} />
+            ))}
+          </div>
+        </section>
+        <section className="rounded-2xl bg-white p-4">
           <label className="flex items-center gap-2">
             <span className="w-28 shrink-0 font-bold">สีเส้นแสง</span>
             <input type="color" className="size-9 cursor-pointer" value={s.fxColor} onChange={(e) => setS((o) => ({ ...o, fxColor: e.target.value }))} />
@@ -888,6 +1183,13 @@ export default function FaviconLab() {
         <div className="flex gap-2">
           <button type="button" className="cursor-pointer rounded-full bg-white px-3 py-1.5" onClick={() => setS(DEFAULTS)}>
             คืนค่าเริ่มต้น
+          </button>
+          <button
+            type="button"
+            className="cursor-pointer rounded-full bg-white px-3 py-1.5"
+            onClick={() => setS((o) => ({ ...o, ...Object.fromEntries(FACE_ALL.map((k) => [k, DEFAULTS[k]])) }))}
+          >
+            คืนค่าหน้า
           </button>
           <button
             type="button"
