@@ -1,0 +1,21 @@
+/* จุดพิมพ์ของฟองแชต "..." ในช่วงคั่น AI slop — เด้งทีละจุด (delay ต่อจุดตั้งใน SlopStory) */
+.slop-typing {
+  animation: slop-typing 1s ease-in-out infinite;
+}
+@keyframes slop-typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-0.7vh);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .slop-typing {
+    animation: none;
+  }
+}

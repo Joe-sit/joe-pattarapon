@@ -3,14 +3,18 @@ import { PIX_SKY_GLSL, pixSkyTime } from '@/newhero/pixelSky'
 import { getTuner } from '@/newhero/tuner'
 import { STORY_FONT } from '@/sections/hero/workMotion'
 import { PlayerArrow } from '@/components/playerCursorArrow'
+import './slop.css'
 
 /**
  * ช่วงคั่นก่อน What I do — "ยุคนี้เต็มไปด้วย AI slop และผมคือตัวที่ต่าง" (Joe 2026-12-06 · ref วิดีโอตาง่วงบนจอดำ
  * แล้วสีสาดเข้ามา ตาเบิกโพลง · ท่าเปลี่ยนเป็นรอยฉีกของ slateteams.com ตาม Joe 2026-12-06)
  *
- *   ไฟดับ      รับม่านเมฆขาวของ hero แล้วจอดับเป็นดำ · ตาของ Joe (แคปซูลแบบหน้า favicon) ลืมขึ้นมาครึ่งเดียว เบื่อ ๆ
+ *   ปั่น       รับม่านเมฆขาวของ hero · ฟองแชต "..." (ฟองที่เดินทางมากับเมฆ) กำลังพิมพ์ แล้วพ่นการ์ดหน้าตาเดียวกันเป๊ะ
+ *              ออกมาเรื่อย ๆ ยิ่งนานยิ่งเร็ว จนท่วมจอ — AI slop ที่เห็นเป็นภาพ (Joe 2026-12-06: เดิมไม่มี story)
+ *   ไฟดับ      จอดับลงทั้งกำแพงการ์ด (ขาว → ดำ การ์ดเหลือเป็นเงาเทาเข้ม) · ตาของ Joe (ตาแบบหน้าใน hero) ลืมขึ้นมองกำแพงนั้น
  *   ประโยค     ข้อความใหญ่เผยทีละคำตามการเลื่อน (คำที่ยังไม่ถึงจาง) — ทีละประโยค · ตามองซ้ายขวา กะพริบเป็นระยะ
- *   ต่าง        "I'm the differentiator." — เคอร์เซอร์ของ Joe พุ่งเข้าจากซ้ายลากรอยฉีกทรงพัด ขอบเป็นแถบลายสีรุ้ง favicon ข้างในเป็นฟ้า · ตาเบิกโพลง
+ *              กำแพงถอยห่างช้า ๆ เห็นการ์ดเหมือนกันเพิ่มขึ้นไม่รู้จบ
+ *   ต่าง        "I'm the differentiator." — เคอร์เซอร์ของ Joe พุ่งเข้าจากซ้ายลากรอยฉีกทรงพัดผ่านกำแพงการ์ด ขอบเป็นแถบลายสีรุ้ง favicon ข้างในเป็นฟ้า · ตาเบิกโพลง
  *   ส่งต่อ      สีตกตะกอนเป็นฟ้าพิกเซลสูตรเดียวกับ What I do (newhero/pixelSky) — section ถัดไปรับต่อไม่มีรอย
  *
  * ทุกท่าคิดจากระยะเลื่อน (เลื่อนกลับ = ย้อน) ยกเว้นกะพริบตา/ลายไหลที่เดินตามเวลา · ห่างจอแล้วหยุดวาด
@@ -19,14 +23,72 @@ export const SLOP_VH = 5
 
 /** ข้อความ — แก้ได้ที่นี่ที่เดียว · [เริ่มเผย, จบเผย, เริ่มออก, จบออก] เป็นสัดส่วนของระยะเลื่อน section */
 const LINES: { text: string; at: readonly [number, number, number, number] }[] = [
-  { text: 'Everything online is starting to look the same.', at: [0.05, 0.22, 0.27, 0.31] },
-  { text: 'Same prompts. Same layouts. Same AI slop.', at: [0.32, 0.5, 0.55, 0.59] },
+  { text: 'Everything online is starting to look the same.', at: [0.22, 0.34, 0.37, 0.4] },
+  { text: 'Same prompts. Same layouts. Same AI slop.', at: [0.41, 0.53, 0.56, 0.59] },
   { text: "I'm the differentiator.", at: [0.6, 0.68, 0.94, 0.985] },
 ]
 /** รอยฉีก [เริ่ม, เปิดเต็มจอ] · ฟ้าเต็มจอ (ตา/ข้อความจางออก) [เริ่ม, จบ] · ตาเบิก [เริ่ม, ยาว] */
 const FLOOD = [0.63, 0.95] as const
 const SETTLE = [0.95, 0.985] as const
 const POP = [0.64, 0.04] as const
+/** ฟองพิมพ์ → พ่นการ์ดจนเต็มจอ [เริ่ม, เต็ม] · ไฟดับ [เริ่ม, ดำสนิท] · ตาลืม · กำแพงถอยห่าง */
+const SPAWN = [0.03, 0.15] as const
+const DIM = [0.14, 0.2] as const
+const EYES_IN = [0.19, 0.23] as const
+const BACK = [0.22, 0.6] as const
+
+/**
+ * กำแพงการ์ด — การ์ด "หน้าตาแบบที่ AI ทำ" ใบเดียวกันทุกใบ (รูป + หัวข้อ + บรรทัด + ปุ่มแคปซูล) เรียงเป็นตาราง
+ * หน่วยเป็น vh — จำนวนแถว/คอลัมน์พอคลุมจอ 16:9 ตอนถอยห่างสุด (ย่อเหลือ 0.6) · ลำดับโผล่ = ไกลจากฟองแค่ไหน
+ * (บวกสุ่มนิดหน่อย ขอบที่ลามออกไปจะได้ไม่เป็นวงรีเป๊ะ)
+ */
+const CARD = { w: 18, h: 13.4, gx: 20, gy: 15.4 }
+const COLS = 17
+const ROWS = 11
+const WALL = (() => {
+  const rnd = makeRand(7)
+  const cells = []
+  for (let r = 0; r < ROWS; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const x = (c - (COLS - 1) / 2) * CARD.gx
+      const y = (r - (ROWS - 1) / 2) * CARD.gy
+      cells.push({ x, y, d: Math.hypot(x, y * 1.25) + rnd() * 14 })
+    }
+  }
+  const rank = [...cells].sort((a, b) => a.d - b.d)
+  /* at = ลำดับโผล่ (0..1) · r = ระยะจากกลางจอ (vh) ใช้กับม่านไฟดับ */
+  return cells.map((c) => ({ x: c.x, y: c.y, at: rank.indexOf(c) / cells.length, r: Math.hypot(c.x, c.y) }))
+})()
+
+function makeRand(seed: number) {
+  let a = seed
+  return () => {
+    a = (a + 0x6d2b79f5) | 0
+    let t = Math.imul(a ^ (a >>> 15), 1 | a)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+/** สีของกำแพง: สว่าง (บนจอขาว) → มืด (ไฟดับ) · [การ์ด, ขอบ, ชิ้นข้างใน] */
+const WALL_LIGHT = [
+  [244, 245, 248],
+  [222, 225, 231],
+  [227, 230, 236],
+]
+const WALL_DARK = [
+  [17, 17, 20],
+  [30, 30, 35],
+  [27, 27, 31],
+]
+const WALL_VARS = ['--sc-card', '--sc-edge', '--sc-fill'] as const
+const wallColor = (n: number, t: number) => {
+  const a = WALL_LIGHT[n]
+  const b = WALL_DARK[n]
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`
+}
+/** ความฟุ้งของขอบม่านไฟดับ (vh) */
+const IRIS_SOFT = 16
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 const smooth = (x: number) => {
@@ -181,23 +243,25 @@ function useFlood(canvas: React.RefObject<HTMLCanvasElement | null>) {
   return api
 }
 
+/** ตาขาวครึ่งวงกลม ฐานแบนที่ y = 0 (รัศมี 50) */
+const DOME = 'M-50 0A50 50 0 0 1 50 0Z'
+
 /**
- * ตาข้างหนึ่ง = ตาของหน้าตัวละคร (favicon / FaceShot): แคปซูลตันแนวตั้งสีเดียว ไม่มีตาขาว ไม่มีลูกตา
- * สัดส่วนกว้าง ≈ 0.45 ของสูง (วัดจาก favicon-512: ราว 21 × 46 px) · อารมณ์เล่าด้วยหนังตาบน (clip ตัดจากบน —
- * ไม่ทาสีทับ พื้นหลังเปลี่ยนสีได้) การขยับซ้ายขวา และการยืด/หด
+ * ตาข้างหนึ่ง = ตาของหน้าตัวละครใน hero (Mascot ท่า skate): ตาขาวครึ่งวงกลมบนเต็มดวง ฐานแบน + ลูกตาดำ 0.6 ของรัศมี
+ * ศูนย์กลางอยู่ที่ฐาน ถูกตัดด้วยรูปตาขาว (เห็นครึ่งบน) · ไม่มีหนังตาตัดครึ่งวงกลม (Joe 2026-12-06: ครึ่งวงกลมต้องเต็ม)
+ * อารมณ์เล่าด้วยลูกตาที่เหลือบซ้ายขวา และการยุบ/ยืดจากฐานแบบกระพริบของ hero
  */
-function Eye({ id, refs }: { id: string; refs: { lid: (el: SVGRectElement | null) => void; body: (el: SVGRectElement | null) => void; g: (el: SVGGElement | null) => void } }) {
+function Eye({ id, refs }: { id: string; refs: { pupil: (el: SVGCircleElement | null) => void; g: (el: SVGGElement | null) => void } }) {
   return (
-    <svg viewBox="-40 -60 80 120" className="h-full w-auto overflow-visible" aria-hidden>
+    <svg viewBox="-50 -70 100 72" className="h-full w-auto overflow-visible" aria-hidden>
       <defs>
-        <clipPath id={id}>
-          <rect ref={refs.lid} x="-60" y="-60" width="120" height="120" />
+        <clipPath id={`${id}-dome`}>
+          <path d={DOME} />
         </clipPath>
       </defs>
       <g ref={refs.g}>
-        <g clipPath={`url(#${id})`}>
-          <rect ref={refs.body} x="-22.5" y="-50" width="45" height="100" rx="22.5" fill="#f9f6ef" />
-        </g>
+        <path d={DOME} fill="#ffffff" />
+        <circle ref={refs.pupil} clipPath={`url(#${id}-dome)`} cx="0" cy="0" r="30" fill="#262424" />
       </g>
     </svg>
   )
@@ -205,15 +269,18 @@ function Eye({ id, refs }: { id: string; refs: { lid: (el: SVGRectElement | null
 
 export function SlopStory({ id, className = '' }: { id?: string; className?: string }) {
   const root = useRef<HTMLElement>(null)
-  const bg = useRef<HTMLDivElement>(null)
   const stage = useRef<HTMLDivElement>(null)
+  const bg = useRef<HTMLDivElement>(null)
+  const bubble = useRef<HTMLDivElement>(null)
+  const wall = useRef<HTMLDivElement>(null)
+  const cards = useRef<(HTMLDivElement | null)[]>([])
   const eyesBox = useRef<HTMLDivElement>(null)
   const puller = useRef<HTMLDivElement>(null)
   const lineEls = useRef<(HTMLDivElement | null)[]>([])
   const wordEls = useRef<(HTMLSpanElement | null)[][]>([])
   const canvas = useRef<HTMLCanvasElement>(null)
   const flood = useFlood(canvas)
-  const eye = useRef({ lid: [] as (SVGRectElement | null)[], body: [] as (SVGRectElement | null)[], g: [] as (SVGGElement | null)[] })
+  const eye = useRef({ pupil: [] as (SVGCircleElement | null)[], g: [] as (SVGGElement | null)[] })
 
   useEffect(() => {
     const el = root.current
@@ -223,6 +290,9 @@ export function SlopStory({ id, className = '' }: { id?: string; className?: str
     let vis = false
     /* กะพริบ: นาฬิกาสุ่มช่วง 2.4–4.6 วิ · กะพริบหนึ่งครั้ง 160 ms */
     let nextBlink = performance.now() + 1800
+    /* ค่าโผล่ของการ์ดแต่ละใบที่เขียนล่าสุด — เขียน DOM เฉพาะใบที่เปลี่ยน */
+    const shown = new Float32Array(WALL.length).fill(-1)
+    const dimmed = new Float32Array(WALL.length).fill(-1)
     const frame = (now: number) => {
       raf = vis ? requestAnimationFrame(frame) : 0
       const r = el.getBoundingClientRect()
@@ -232,11 +302,48 @@ export function SlopStory({ id, className = '' }: { id?: string; className?: str
       /* opacity ไม่ใช่ visibility — ลูกข้างใน (แคนวาส/ตา) ตั้ง visibility เองทุกเฟรม จะลบล้างของแม่ */
       if (stage.current) stage.current.style.opacity = !reduce && -r.top >= r.height - vh - 1 ? '0' : ''
 
-      /* ไฟดับ: ขาว (ต่อจากม่านเมฆ) → ดำ */
-      const dark = span(p, 0.0, 0.05)
-      if (bg.current) {
-        const c = Math.round(255 * (1 - dark))
-        bg.current.style.backgroundColor = `rgb(${c},${c},${c})`
+      /*
+       * ฟอง "..." พิมพ์อยู่กลางจอ (ต่อจากฟองที่เดินทางมากับเมฆ) แล้วยุบลงเป็นการ์ดใบแรก · การ์ดลามออกจากกลาง
+       * ยิ่งนานยิ่งเร็ว (ยกกำลังสอง) — ปั่นไม่หยุด
+       */
+      const sp = span(p, SPAWN[0], SPAWN[1])
+      /* ใบกลางโผล่ทันทีตอนฟองยุบ (ไม่งั้นมีช่วงจอขาวเปล่า) แล้วที่เหลือเร่งขึ้นเรื่อย ๆ */
+      const rv = 0.07 * span(p, SPAWN[0] + 0.008, SPAWN[0] + 0.028) + sp * sp * 1.06
+      const bb = bubble.current
+      if (bb) {
+        const send = span(p, SPAWN[0], SPAWN[0] + 0.025)
+        bb.style.visibility = send < 0.999 ? 'visible' : 'hidden'
+        bb.style.transform = `translate(-50%, -50%) scale(${(1 - send).toFixed(3)})`
+      }
+      for (let i = 0; i < WALL.length; i++) {
+        const k = Math.round(clamp01((rv - WALL[i].at) / 0.06) * 100) / 100
+        if (k === shown[i]) continue
+        shown[i] = k
+        const ce = cards.current[i]
+        if (!ce) continue
+        ce.style.visibility = k > 0 ? 'visible' : 'hidden'
+        ce.style.opacity = k.toFixed(2)
+        ce.style.transform = `translate(-50%, -50%) scale(${(0.55 + 0.45 * k).toFixed(3)})`
+      }
+      /*
+       * ไฟดับแบบม่านวงกลมหุบเข้ากลาง — ไม่ใช่จางทั้งจอพร้อมกันผ่านเทา: ขอบจอดับก่อน การ์ดนอกวงกลายเป็นเงาเข้ม
+       * วงแคบลงจนใบกลาง (ใบแรกที่ฟองพ่นออกมา) ดับเป็นใบสุดท้าย · รัศมีหน่วย vh เท่ากับพิกัดการ์ด
+       */
+      const dim = span(p, DIM[0], DIM[1])
+      const iris = (Math.hypot(50 * ((window.innerWidth || 1) / vh), 50) + IRIS_SOFT) * (1 - dim) - IRIS_SOFT
+      if (bg.current) bg.current.style.backgroundImage = `radial-gradient(circle at 50% 50%, #fff ${iris.toFixed(2)}vh, #000 ${(iris + IRIS_SOFT).toFixed(2)}vh)`
+      for (let i = 0; i < WALL.length; i++) {
+        const t = Math.round(clamp01((WALL[i].r - iris) / IRIS_SOFT) * 20) / 20
+        if (t === dimmed[i]) continue
+        dimmed[i] = t
+        const ce = cards.current[i]
+        if (ce) WALL_VARS.forEach((v, n) => ce.style.setProperty(v, wallColor(n, t)))
+      }
+      /* กำแพงถอยห่าง · จางไปกับฟ้าตอนตกตะกอน */
+      const wl = wall.current
+      if (wl) {
+        wl.style.transform = `scale(${(1 - 0.4 * span(p, BACK[0], BACK[1])).toFixed(4)})`
+        wl.style.opacity = (1 - span(flood.current.settle, 0.2, 0.8)).toFixed(3)
       }
 
       /* ข้อความ: เผยทีละคำ (คำที่ยังไม่ถึงจาง 0.14) · ทั้งประโยคลอยขึ้นจางออกตอนจบ */
@@ -261,34 +368,22 @@ export function SlopStory({ id, className = '' }: { id?: string; className?: str
       })
 
       /*
-       * ตา (แคปซูลของหน้าตัวละคร): โผล่ตอนไฟดับ · เบื่อ = หนังตาตกครึ่ง เหลือบซ้ายขวาช้า ๆ · "AI slop" = หรี่ลงอีก
-       * ต่าง = เบิกเต็ม ยืดสูงแล้วเด้งเข้าที่ · สีขาวบนจอดำ → ดำ (สีตาจริงของหน้า) ตอนรอยฉีกบานถึงตา
+       * ตา (แบบหน้าตัวละครใน hero): ลืมขึ้นจากฐานหลังไฟดับ · เบื่อ = ลูกตาเหลือบซ้ายขวาช้า ๆ · "AI slop" = เหลือบช้าลง
+       * ต่าง = ลูกตากลับมาจ้องตรง ยืดสูงแล้วเด้งเข้าที่ · ครึ่งวงกลมเต็มดวงตลอด (ยุบแค่ตอนกระพริบ/ลืม)
        */
-      const appear = span(p, 0.02, 0.07)
-      const slop = span(p, 0.44, 0.52)
+      const appear = span(p, EYES_IN[0], EYES_IN[1])
+      const slop = span(p, 0.5, 0.56)
       const pop = span(p, POP[0], POP[0] + POP[1])
       if (now > nextBlink + 150) nextBlink = now + 2400 + Math.random() * 2200
       const bk = now >= nextBlink ? Math.sin(((now - nextBlink) / 150) * Math.PI) : 0
-      /* 0 = ลืมเต็ม · 1 = ปิดสนิท */
-      const shut = 1 - appear * (1 - (0.5 + 0.16 * slop) * (1 - pop))
-      const lid = Math.max(shut, bk)
-      const look = Math.sin(now / 1600) * 9 * (1 - pop) * (1 - slop * 0.6)
-      /* ยืดตอนเบิก: เกินนิดแล้วกลับ (ทรงตายังเป็นแคปซูลเดิม) */
+      /* กระพริบแบบ hero: ยุบลงหาฐาน เหลืออย่างน้อย 0.12 */
+      const open = Math.max(0.12, 1 - Math.max(1 - appear, bk))
+      /* ลูกตาเลื่อนได้ไม่เกินขอบตาขาว (รัศมีตา 50 − ลูกตา 30) แบบ hero */
+      const look = Math.sin(now / 1600) * 20 * (1 - pop) * (1 - slop * 0.6)
+      /* ยืดตอนเบิก: เกินนิดแล้วกลับ (ทรงตายังเป็นครึ่งวงกลมเดิม) */
       const stretch = 1 + 0.22 * Math.sin(Math.PI * clamp01((p - POP[0]) / (POP[1] * 1.6)))
-      /* ตาเปลี่ยนเป็นดำตอนรอยฉีกบานถึงตา (ฟ้าอยู่หลังตาแล้ว) */
-      const ink = span(flood.current.k, 0.42, 0.6)
-      const c = Math.round(249 - 229 * ink)
-      eye.current.lid.forEach((lr) => {
-        if (!lr) return
-        /* หนังตาบน: ขอบบนของ clip เลื่อนลง (เห็นเฉพาะส่วนล่างของแคปซูล) */
-        lr.setAttribute('y', (-60 + 112 * lid).toFixed(2))
-      })
-      eye.current.g.forEach((g, n) => {
-        if (!g) return
-        /* ข้างขวาต่ำกว่านิดแบบหน้า favicon (หน้าเอียง) */
-        g.setAttribute('transform', `translate(${look.toFixed(2)} ${n === 1 ? 5 : 0}) scale(1 ${stretch.toFixed(3)})`)
-      })
-      eye.current.body.forEach((b) => b?.setAttribute('fill', `rgb(${c},${Math.round(246 - 226 * ink)},${Math.round(239 - 219 * ink)})`))
+      eye.current.g.forEach((g) => g?.setAttribute('transform', `scale(1 ${(stretch * open).toFixed(3)})`))
+      eye.current.pupil.forEach((pu) => pu?.setAttribute('cx', look.toFixed(2)))
       if (eyesBox.current) {
         const s = 1 + 0.12 * Math.sin(Math.PI * clamp01((p - POP[0]) / (POP[1] * 2))) + 0.08 * pop
         /* ตกตะกอนเป็นฟ้า = ตาจางหายไปกับสี (What I do ไม่มีตา) */
@@ -339,24 +434,54 @@ export function SlopStory({ id, className = '' }: { id?: string; className?: str
      */
     <section ref={root} id={id} className={`relative w-full ${className}`} style={{ height: `${SLOP_VH * 100}svh`, marginBottom: '-100svh', zIndex: 10 }}>
       <div ref={stage} className="sticky top-0 h-svh w-full overflow-hidden">
-        <div ref={bg} className="absolute inset-0" style={{ backgroundColor: '#fff' }} aria-hidden />
+        <div ref={bg} className="absolute inset-0" style={{ backgroundColor: '#000' }} aria-hidden />
+        {/* กำแพงการ์ด AI slop — สีมาจาก --sc-* ของแต่ละใบ (ตั้งตามม่านไฟดับ) · อยู่ใต้รอยฉีก รอยจึงผ่ากำแพงออกไป */}
+        <div ref={wall} className="absolute top-1/2 left-1/2 size-0" aria-hidden>
+          {WALL.map((c, i) => (
+            <div
+              key={i}
+              ref={(e) => {
+                cards.current[i] = e
+              }}
+              className="absolute flex flex-col rounded-[1.4vh] border p-[1.2vh]"
+              style={{
+                left: `${c.x}vh`,
+                top: `${c.y}vh`,
+                width: `${CARD.w}vh`,
+                height: `${CARD.h}vh`,
+                visibility: 'hidden',
+                backgroundColor: 'var(--sc-card)',
+                borderColor: 'var(--sc-edge)',
+              }}
+            >
+              <div className="h-[5.4vh] rounded-[0.8vh]" style={{ backgroundColor: 'var(--sc-fill)' }} />
+              <div className="mt-[1.1vh] h-[0.9vh] w-[72%] rounded-full" style={{ backgroundColor: 'var(--sc-fill)' }} />
+              <div className="mt-[0.7vh] h-[0.7vh] w-[48%] rounded-full" style={{ backgroundColor: 'var(--sc-fill)' }} />
+              <div className="mt-auto h-[1.8vh] w-[34%] rounded-full" style={{ backgroundColor: 'var(--sc-edge)' }} />
+            </div>
+          ))}
+        </div>
+        {/* ฟองแชต "..." ที่กำลังพิมพ์ — ยุบเป็นการ์ดใบแรก */}
+        <div ref={bubble} className="absolute top-1/2 left-1/2 flex h-[10vh] w-[22vh] items-center justify-center gap-[1.3vh] rounded-full border border-black/5 bg-white shadow-[0_10px_30px_rgba(40,60,120,0.12)]" style={{ transform: 'translate(-50%, -50%)' }} aria-hidden>
+          {[0, 1, 2].map((n) => (
+            <span key={n} className="slop-typing size-[1.5vh] rounded-full bg-[#3c6bde]" style={{ animationDelay: `${n * 160}ms` }} />
+          ))}
+          <span className="absolute bottom-[-0.6vh] left-[1.6vh] size-[2.2vh] rotate-45 rounded-[0.4vh] border-r border-b border-black/5 bg-white" />
+        </div>
         <canvas ref={canvas} className="absolute inset-0 size-full" style={{ visibility: 'hidden', imageRendering: 'pixelated' }} aria-hidden />
         {/* ลูกศรที่ลากรอยฉีก = เคอร์เซอร์ของ Joe (ไฟล์เดียวกับเคอร์เซอร์ของหน้า) · จุดหมุน = ปลายลูกศร (20, 10) */}
         <div ref={puller} className="pointer-events-none absolute top-0 left-0 z-10" style={{ visibility: 'hidden', transformOrigin: '0 0' }} aria-hidden>
           <PlayerArrow className="absolute -top-[10px] -left-[20px] origin-[20px_10px]" />
         </div>
-        {/* ตาสองข้างห่างกันแบบหน้าตัวละคร (ระยะระหว่างตา ≈ 2 เท่าของความสูงตา) */}
-        <div ref={eyesBox} className="absolute top-[30%] left-1/2 flex h-[clamp(110px,18vh,210px)] gap-[clamp(120px,20vh,240px)]" style={{ opacity: 0, transform: 'translate(-50%, -50%)' }} aria-hidden>
+        {/* ตาสองข้างห่างกันแบบหน้าใน hero (ศูนย์กลางห่าง 3.2 เท่าของรัศมีตา) · กล่องสูง 72 หน่วย = 1.44 รัศมี → ช่องไฟ 0.85 ของความสูงกล่อง */}
+        <div ref={eyesBox} className="absolute top-[30%] left-1/2 flex h-[var(--eh)] gap-[calc(var(--eh)*0.85)] [--eh:clamp(80px,14vh,170px)]" style={{ opacity: 0, transform: 'translate(-50%, -50%)' }} aria-hidden>
           {[0, 1].map((n) => (
             <Eye
               key={n}
-              id={`slop-lid-${n}`}
+              id={`slop-eye-${n}`}
               refs={{
-                lid: (e) => {
-                  eye.current.lid[n] = e
-                },
-                body: (e) => {
-                  eye.current.body[n] = e
+                pupil: (e) => {
+                  eye.current.pupil[n] = e
                 },
                 g: (e) => {
                   eye.current.g[n] = e
