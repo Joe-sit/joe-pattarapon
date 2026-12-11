@@ -1,0 +1,112 @@
+/**
+ * หน้า About me (/about) — ท่าภาพแบบ ref "Mina Lee" (Joe 2026-12-05)
+ * ชื่อตัวบางซ้าย · ตัวละคร 3D ตรงกลาง · แคปซูลงานเรียงเป็นรีลด้านขวา (ล่างเบลอเหมือนชัดลึก)
+ */
+.about-page {
+  --about-ink: #ffffff;
+  --about-pill-on: #c9e2fd;
+  --about-pill-on-ink: #4c58d6;
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  /* สีเก็บจาก ref ตรง ๆ: ซ้ายบนน้ำเงินหม่น · ซ้ายล่างเทาลาเวนเดอร์อ่อน · ขวาล่างกรมเข้ม */
+  background:
+    radial-gradient(48% 56% at 100% 100%, rgba(32, 38, 84, 0.92) 0%, rgba(32, 38, 84, 0) 100%),
+    radial-gradient(44% 46% at 0% 0%, rgba(78, 94, 134, 0.85) 0%, rgba(78, 94, 134, 0) 100%),
+    radial-gradient(38% 34% at 86% 4%, rgba(150, 166, 204, 0.7) 0%, rgba(150, 166, 204, 0) 100%),
+    radial-gradient(36% 48% at 44% 46%, rgba(196, 204, 232, 0.5) 0%, rgba(196, 204, 232, 0) 100%),
+    linear-gradient(90deg, rgba(0, 0, 0, 0) 52%, rgba(46, 60, 120, 0.32) 100%),
+    linear-gradient(180deg, #6d80aa 0%, #9eabca 48%, #b8bece 100%);
+  color: var(--about-ink);
+}
+
+/* ตัวละคร 3D (AboutFigure) — โผล่ขึ้นเมื่อโมเดลโหลดและจัดขนาดเสร็จ · --ax/--ay = พาราแลกซ์ตามเมาส์ */
+.about-figure {
+  opacity: 0;
+  translate: 0 40px;
+  transform: translate3d(var(--ax, 0px), var(--ay, 0px), 0);
+  transition:
+    opacity 1s ease,
+    translate 1.4s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.about-figure.is-ready {
+  opacity: 1;
+  translate: 0 0;
+}
+
+/* รีลแคปซูล — หน่วยทั้งหมดเป็น em ของกล่อง ขนาดตัวอักษรเดียวกำหนดทั้งรีล */
+.about-reel {
+  font-size: clamp(16px, min(2.5vw, 4.3svh), 40px);
+  transform: translate3d(calc(var(--ax, 0px) * -1.6), calc(var(--ay, 0px) * -1.6), 0);
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.about-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  height: 2.15em;
+  padding: 0 1.02em;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0);
+  color: rgba(255, 255, 255, 0.74);
+  font: inherit;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  cursor: pointer;
+  /* ช่องละ 2.57em (สูง 2.15 + ช่องไฟ 0.42 ตาม ref) · --d = ห่างจากใบที่เลือกกี่ช่อง */
+  transform: translate3d(var(--dx, 0em), calc(var(--d) * 2.57em), 0);
+  opacity: var(--o);
+  filter: blur(var(--b));
+  transition:
+    transform 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.6s ease,
+    filter 0.6s ease,
+    background-color 0.45s ease,
+    color 0.45s ease,
+    border-color 0.45s ease;
+}
+.about-pill:hover {
+  border-color: rgba(255, 255, 255, 0.95);
+  color: #fff;
+}
+.about-pill[aria-current='true'] {
+  border-color: var(--about-pill-on);
+  background-color: var(--about-pill-on);
+  color: var(--about-pill-on-ink);
+}
+
+/* ชิ้นตัวหนังสือซ้าย ไถลขึ้นทีละชิ้น */
+.about-rise {
+  animation: about-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--about-delay, 0ms);
+}
+.about-reel-in {
+  animation: about-reel-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) 260ms both;
+}
+
+@keyframes about-rise {
+  from {
+    opacity: 0;
+    translate: 0 26px;
+  }
+}
+@keyframes about-reel-in {
+  from {
+    opacity: 0;
+    translate: 60px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-rise,
+  .about-reel-in {
+    animation: none;
+  }
+  .about-pill,
+  .about-figure {
+    transition: none;
+  }
+}
