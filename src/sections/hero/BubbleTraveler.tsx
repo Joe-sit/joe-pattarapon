@@ -8,7 +8,8 @@ import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js'
 import bubbleSvg from '@/assets/v2final/hero-ideas-bubble.svg?raw'
 import penNibSvg from '@/assets/icons/pen-nib.svg?raw'
 import { useCursorStop } from '@/cursorguide/useCursorStop'
-import { BEAT, SKY_LEAVE, at, endOf, storySv2 } from '@/sections/skystory/beats'
+import { BEAT, ROLE_PH, SKY_LEAVE, at, endOf, roleHold, roleTrack, storySv2 } from '@/sections/skystory/beats'
+import { SwitchKnob } from '@/newhero/Switch'
 import { headOf, liquidGeo, prepareBubbleGrid, skillBlobs, sproutShift } from './LiquidBento'
 import { rrect } from './shapes'
 import { FW, panelBox, panelLayout } from './ServiceTrack'
@@ -80,6 +81,95 @@ const PAD_R = 40
 const SEARCH_LEAD = 40
 const CARET_GAP = 10
 const INK = '#2052cd'
+/**
+ * beat Design ⇄ Developer (ROLE_HOLD ใน skystory/beats): ฟองเป็นรางสวิตช์ + ปุ่มของสวิตช์ใน hero (newhero/Switch — SwitchKnob ตัวเดียวกัน)
+ * ROLE_W = ความกว้างฟองตอนเป็นราง (สัดส่วน toggle มาตรฐาน) · ROLE_KR = รัศมีปุ่ม · ROLE_GAP = ระยะป้ายจากขอบฟอง (หน่วย viewBox)
+ */
+const ROLE_W = VB_H * 2.2
+const ROLE_KR = VB_H * 0.4
+const ROLE_GAP = 26
+/** ซ้าย (ปุ่มเริ่ม) → ขวา (ปุ่มจบ) — Developer ขึ้นก่อน (Joe 2026-12-12) */
+const ROLE_LABELS = ['Developer', 'Designer'] as const
+/**
+ * beat "Hello, I'm Joe" เอียงสามมิติ + เพอร์สเปกทีฟ (Joe 2026-12-12 — ย้ายมาจากสวิตช์: "ไม่ต้องเอียงแล้ว" · "มาเอียง beat นี้")
+ * x = เงย (องศา — ลบ = หัวถอยหลัง เห็นสันล่าง) · y = หัน · เอียงเข้าตอนเริ่มพิมพ์ ค้างตลอดช่วงแชต/สวิตช์ (Joe "เอาให้มันเอียงตลอด") คลายก่อนฟองหงาย
+ */
+const HI_TILT = { x: -24, y: -14 }
+const HI_Q = new THREE.Quaternion()
+/**
+ * เล่าแบบแชต (Joe 2026-12-12 "เปลี่ยนจากที่มันเล่าใน bubble เดียวเป็นเหมือน chat message"):
+ * "Hello, I'm Joe" ไม่ถูกลบ — ค้างเป็นข้อความเก่า เลื่อนขึ้นหนึ่งช่องแชต (ชิดซ้ายกับฟองใหม่) แล้วฟองใหม่ข้างใต้ขึ้นจุดกำลังพิมพ์ เล่าต่อ
+ * (ช่องค้นหา → สวิตช์) · จบสวิตช์ (ฝั่ง Designer) สวิตช์ค้างเป็นข้อความเก่าอีกอัน เลื่อนขึ้น (Hello ถูกดันขึ้นอีกช่อง) ฟองใหม่เด้งข้างใต้พิมพ์ "What I do best"
+ * ก่อนฟองหงายเป็นแท่น (BEAT.lift) ข้อความเก่าทั้งหมดเลื่อนพ้นขึ้นไป (out)
+ * up2/pop2 = ช่วงสวิตช์เลื่อนขึ้น / ฟองใหม่เด้ง (หลังช่วงหยุดสวิตช์ — sv2 ค้างที่ 1.6–1.602)
+ * GAP = ระยะระหว่างข้อความ (หน่วย viewBox) · up = ช่วงเลื่อนขึ้นช่องแรก [เริ่ม, ยาว] (sv2) · out = ช่วงเลื่อนพ้น (หลังช่วงหยุดสวิตช์)
+ */
+const CHAT = { gap: 22, up: [1.2, 0.14], out: [2.0, 0.28], dots: [1.27, 0.04], dotsOff: [1.32, 0.05], pop: [1.26, 0.09], up2: [1.603, 0.12], pop2: [1.63, 0.09] } as const
+/** เด้งเกินนิดแล้วเข้าที่ (ข้อความเข้าใหม่) */
+const popBack = (x: number) => {
+  const u = Math.min(1, Math.max(0, x)) - 1
+  return 1 + 2.2 * u ** 3 + 1.2 * u ** 2
+}
+const HI_E = new THREE.Euler()
+/**
+ * คนละสีต่อบทบาท (Joe 2026-12-12): Developer ม่วง (= ปุ่มสวิตช์ใน hero) · Designer ส้ม — ลำดับเดียวกับ ROLE_LABELS
+ * knob = สีปุ่ม · label = สีป้ายตอนเป็นฝั่งที่เลือก
+ */
+const ROLE_COLORS = [
+  { knob: new THREE.Color('#9b6cff'), label: new THREE.Color('#b18cff') },
+  { knob: new THREE.Color('#ff6a1a'), label: new THREE.Color('#ff8a3d') },
+] as const
+/** ปุ่มอบเป็นขาว → เทา (หน้าสว่าง สันเข้ม) แล้วย้อมสีบทบาททับ (ROLE_COLORS.knob) */
+const ROLE_KNOB_BAKE: string[] = ['#ffffff', '#b4b0c6']
+const ROLE_C = new THREE.Color()
+/**
+ * ไอคอน shape morph (Joe 2026-12-12): </> (Developer — ขึ้นก่อน) → ปากกา (Designer) เป็นเส้นหกเส้นชุดเดียวกัน ปลายเส้นไหลไปหาคู่ของมัน
+ * [x1, y1, x2, y2] หน่วย SVG 24×24 (แกน y ลง) — คู่ที่ i ของสองชุดคือเส้นเดียวกัน
+ *   ปากกา: ขอบบนซ้าย · ขอบล่างซ้าย · ขอบบนขวา · ขอบล่างขวา · ร่องกลาง · คานบน
+ *   </>: < บน · < ล่าง · > บน · > ล่าง · / (ขีดทแยงหมุนเป็นร่อง) · จุดกลางขีดทแยง (คานบนงอกออกมาจากขีด)
+ * </> = พิกัดเดียวกับไอคอนบนปุ่มสวิตช์ใน hero (newhero/Switch — Figma 12761:158848)
+ */
+const ICON_PEN = [
+  [9.2, 5.4, 6.4, 12.2],
+  [6.4, 12.2, 12, 20.2],
+  [14.8, 5.4, 17.6, 12.2],
+  [17.6, 12.2, 12, 20.2],
+  [12, 11.2, 12, 16.2],
+  [9.2, 5.4, 14.8, 5.4],
+] as const
+const ICON_CODE = [
+  [6.72, 9.114, 3.257, 12],
+  [3.257, 12, 6.72, 14.886],
+  [17.28, 9.114, 20.743, 12],
+  [20.743, 12, 17.28, 14.886],
+  [16.058, 4.134, 7.943, 19.866],
+  [12, 12, 12, 12],
+] as const
+/** เหลื่อมเวลาของแต่ละเส้น (สัดส่วนช่วงไถล) — ไหลทีละเส้นนิด ๆ ไม่เปลี่ยนพร้อมกันทั้งชุด */
+const ICON_STAG = 0.035
+/**
+ * ปุ่มแบบของเหลว (Joe 2026-12-12 "ตอนขยับมันดู liquid"): ปุ่มไม่ติดระยะเลื่อนตรง ๆ — ตามเป้าด้วยสปริง (k แข็ง · c หน่วง — หน่วงต่ำกว่าวิกฤตนิด
+ * จึงเลยเป้านิดแล้วย้วยกลับ) · วิ่งเร็ว = ปุ่มยืดเป็นแคปซูล (ทรงสเตเดียม ไม่ใช่วงรี — ดู roleLen) หางลากตามหลัง หัวยังกลมอยู่ที่เดิม
+ * len = ครึ่งความยาวที่ยืดออก (หน่วย viewBox) ต่อความเร็ว (viewBox/วินาที) · max = ยืดสุด (สัดส่วนรัศมีปุ่ม) · squash = บีบแนวตั้งตอนยืดสุด
+ */
+const ROLE_LIQ = { k: 170, c: 18, len: 0.09, max: 0.75, squash: 0.08 }
+/**
+ * ยืดปุ่มกลมเป็นแคปซูลใน vertex shader: จุดฝั่งขวาของแกนเลื่อนขวา uLen ฝั่งซ้ายเลื่อนซ้าย uLen — ครึ่งวงกลมสองข้างยังกลม ช่วงกลางเป็นเส้นตรง
+ * (สเกลแกน x ได้วงรี อ่านเป็นไข่แบน ไม่ใช่หยดของเหลว)
+ */
+const roleLen = { value: 0 }
+function liquidKnob(m: THREE.Material | null) {
+  if (!m || m.userData.liquid) return
+  m.userData.liquid = true
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uLen = roleLen
+    sh.vertexShader = `uniform float uLen;\n${sh.vertexShader}`.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n  transformed.x += (transformed.x > 1e-3 ? 1.0 : (transformed.x < -1e-3 ? -1.0 : 0.0)) * uLen;',
+    )
+  }
+  m.needsUpdate = true
+}
 /** หมึกบนป้าย — เส้นดำของฉากไอโซ */
 const SIGN_INK = new THREE.Color('#17171c')
 /** ถูกกรอบเลือกกวาด: เนื้อแก้วขาวขุ่น ตัวอักษรน้ำเงิน — แบบรายการที่ถูกไฮไลต์ */
@@ -214,8 +304,8 @@ const rnd = (n: number, k: number) => {
   const v = Math.sin(n * 12.9898 + k * 78.233) * 43758.5453
   return v - Math.floor(v)
 }
-const POSE0 = { on: false, x: 0, y: 0, h: 0, rot: 0, dots: 0, line: 0, chars: 0, clear: 0, sv: 0, turn: 0, spin: 0, search: 0, sprout: 0, head: 0, paint: 0, stage: 0, slide: 0, hand: 0, lift: 0, rise: 0, white: 0, iso: 0, grow: 0, page: 0, mag: 0, tuck: 0, fall: 0, prog: 0, act: [0, 0, 0], sel: 0, gone: 0, whirl: 0, caretOut: 0, zoom: 1, dev: 0, float: 0, tilt: 0, bx: 0, by: 0, bk: 1, bt: 1, flat: 0, wire: 0, land: 0, away: 0, brx: 0, bry: 0, bspin: 0, hx: 0, hy: 0, isle: 0, flip: 0, flatK: 0, sv2v: 0, dark: 0, push: 0, devFade: 1, pBulge: 0, pFly: 0, pMove: 0, pPost: 0, mLand: 0, mMap: 0, mAlt: 0, rDolly: 0, swSwipe: 0, swDx: 0, fdK: 0, fdT: 0, fdYaw: 0, stSink: 0, rHome: 0, rDrop: 0, rRise: 0, frost: 0, tileK: 0, spinY: 0, hl: 0 }
-type Pose = { on: boolean; x: number; y: number; h: number; rot: number; dots: number; line: number; chars: number; clear: number; sv: number; turn: number; spin: number; search: number; sprout: number; head: number; paint: number; stage: number; slide: number; hand: number; lift: number; rise: number; white: number; iso: number; grow: number; page: number; mag: number; tuck: number; fall: number; prog: number; act: number[]; sel: number; gone: number; whirl: number; caretOut: number; zoom: number; dev: number; float: number; tilt: number; bx: number; by: number; bk: number; bt: number; flat: number; wire: number; land: number; away: number; brx: number; bry: number; bspin: number; hx: number; hy: number; isle: number; flip: number; flatK: number; sv2v: number; dark: number; push: number; devFade: number; pBulge: number; pFly: number; pMove: number; pPost: number; mLand: number; mMap: number; mAlt: number; rDolly: number; swSwipe: number; swDx: number; fdK: number; fdT: number; fdYaw: number; stSink: number; rHome: number; rDrop: number; rRise: number; frost: number; tileK: number; spinY: number; hl: number }
+const POSE0 = { pill: 0, histUp2: 0, pop: 1, histUp: 0, histOut: 0, hiTilt: 0, role: 0, roleK: 0, on: false, x: 0, y: 0, h: 0, rot: 0, dots: 0, line: 0, chars: 0, clear: 0, sv: 0, turn: 0, spin: 0, search: 0, sprout: 0, head: 0, paint: 0, stage: 0, slide: 0, hand: 0, lift: 0, rise: 0, white: 0, iso: 0, grow: 0, page: 0, mag: 0, tuck: 0, fall: 0, prog: 0, act: [0, 0, 0], sel: 0, gone: 0, whirl: 0, caretOut: 0, zoom: 1, dev: 0, float: 0, tilt: 0, bx: 0, by: 0, bk: 1, bt: 1, flat: 0, wire: 0, land: 0, away: 0, brx: 0, bry: 0, bspin: 0, hx: 0, hy: 0, isle: 0, flip: 0, flatK: 0, sv2v: 0, dark: 0, push: 0, devFade: 1, pBulge: 0, pFly: 0, pMove: 0, pPost: 0, mLand: 0, mMap: 0, mAlt: 0, rDolly: 0, swSwipe: 0, swDx: 0, fdK: 0, fdT: 0, fdYaw: 0, stSink: 0, rHome: 0, rDrop: 0, rRise: 0, frost: 0, tileK: 0, spinY: 0, hl: 0 }
+type Pose = { pill: number; histUp2: number; pop: number; histUp: number; histOut: number; hiTilt: number; role: number; roleK: number; on: boolean; x: number; y: number; h: number; rot: number; dots: number; line: number; chars: number; clear: number; sv: number; turn: number; spin: number; search: number; sprout: number; head: number; paint: number; stage: number; slide: number; hand: number; lift: number; rise: number; white: number; iso: number; grow: number; page: number; mag: number; tuck: number; fall: number; prog: number; act: number[]; sel: number; gone: number; whirl: number; caretOut: number; zoom: number; dev: number; float: number; tilt: number; bx: number; by: number; bk: number; bt: number; flat: number; wire: number; land: number; away: number; brx: number; bry: number; bspin: number; hx: number; hy: number; isle: number; flip: number; flatK: number; sv2v: number; dark: number; push: number; devFade: number; pBulge: number; pFly: number; pMove: number; pPost: number; mLand: number; mMap: number; mAlt: number; rDolly: number; swSwipe: number; swDx: number; fdK: number; fdT: number; fdYaw: number; stSink: number; rHome: number; rDrop: number; rRise: number; frost: number; tileK: number; spinY: number; hl: number }
 
 /**
  * ท่าของฟองในโหมดสำรับการ์ด (ดู deckBubble ใน ./bubbleTravel) — แทนเรื่อง What I do เดิมทั้งหมด
@@ -390,14 +480,30 @@ function readPose(): Pose {
     /* นั่งในหัวเรื่อง = เอียงสามมิติท่าเดียวกับตัวอักษร (hlRot*) ให้เห็นสันความหนา · ตั้งตรงตามทางเดิน */
     hl: 1 - d,
     /* ระหว่างทางลงมา (ช่วงจอแรก + ม่านเมฆ) มีแต่จุดกำลังพิมพ์ ข้อความรอพิมพ์ในฟ้าของ What I do */
-    dots: smooth((sv - 0.14) / 0.08) * (1 - smooth((sv2 - BEAT.greet[0]) / 0.05)),
+    /* จุดกำลังพิมพ์: ระหว่างทางลงมา (ก่อนพิมพ์คำทักทาย) · และในฟองใหม่ของแชตหลังคำทักทายขึ้นไปเป็นข้อความเก่า (CHAT.dots) */
+    dots: Math.max(smooth((sv - 0.14) / 0.08) * (1 - smooth((sv2 - BEAT.greet[0]) / 0.05)), smooth(at(sv2, CHAT.dots)) * (1 - smooth(at(sv2, CHAT.dotsOff)))),
     /* ใน What I do: พิมพ์คำทักทาย → ค้างให้อ่าน → ลบทีละตัว → พิมพ์ประโยคที่สอง */
-    ...(sv2 < BEAT.erase[0] + BEAT.erase[1]
-      ? { line: 0, chars: Math.round(at(sv2, BEAT.greet) * (1 - at(sv2, BEAT.erase)) * LINES[0].length) }
-      : { line: 1, chars: Math.round(at(sv2, BEAT.line2) * LINES[1].length) }),
+    /* แชต: คำทักทายไม่ลบทีละตัวแล้ว — ถึงช่วงลบ ฟองนี้ว่างลงทันที (ข้อความเก่าเป็นสำเนาที่เลื่อนขึ้น — CHAT) */
+    ...(sv2 < BEAT.erase[0]
+      ? { line: 0, chars: Math.round(at(sv2, BEAT.greet) * LINES[0].length) }
+      : sv2 < BEAT.erase[0] + BEAT.erase[1]
+        ? { line: 0, chars: 0 }
+        : { line: 1, chars: Math.round(at(sv2, BEAT.line2) * LINES[1].length) }),
+    /* ฟองใหม่ของแชตเด้งขยายจากเล็ก (ข้อความเข้าใหม่) — ไม่ทับข้อความเก่าตอนมันเริ่มเลื่อนขึ้น */
+    pop: (sv2 < BEAT.erase[0] ? 1 : lerp(0.12, 1, popBack(at(sv2, CHAT.pop)))) * (sv2 < CHAT.up2[0] ? 1 : lerp(0.12, 1, popBack(at(sv2, CHAT.pop2)))),
+    histUp: smooth(at(sv2, CHAT.up)),
+    histUp2: smooth(at(sv2, CHAT.up2)),
+    /* แชต: ทุกข้อความเป็นทรงฟองคำพูดมีหาง (Joe 2026-12-12) — ไม่กลายเป็นแคปซูลช่องค้นหา จนฟองหงายเป็นแท่น (BEAT.lift) ถึงค่อยหดหาง */
+    pill: smooth(at(sv2, [BEAT.lift[0], 0.15])),
+    histOut: smooth(at(sv2, CHAT.out)),
     /* พิมพ์จบแล้ว ปุ่มกลมหนึ่งปุ่มต่อสกิลงอกออกมาจากท้ายฟอง (ท่า Spotlight) */
     /* ลบคำทักทายเสร็จ ฟองคำพูดกลายเป็นช่องค้นหาแบบ Spotlight (หางหด ทรงแคปซูล แว่นขยาย เคอร์เซอร์) */
     search: smooth(at(sv2, BEAT.search)),
+    /* เอียงสามมิติ (HI_TILT) ตลอดช่วงแชต — เข้าตอนเริ่มพิมพ์ทักทาย · ค้างตลอดสวิตช์และ "What I do best" · คลายก่อนฟองหงายเป็นแท่น (BEAT.lift) */
+    hiTilt: smooth(at(sv2, [0, BEAT.greet[0] + 0.3])) * (1 - smooth(at(sv2, [BEAT.lift[0] - 0.15, 0.15]))),
+    /* beat สวิตช์ Design ⇄ Developer — ช่องค้นหาว่างยืดเป็นราง (ROLE_HOLD ใน skystory/beats) */
+    role: roleTrack(roleHold(Math.max(0, -sr.top / vh))),
+    roleK: roleHold(Math.max(0, -sr.top / vh)),
     /* ปุ่มงอก / ป้ายบนเวทีไอโซ / รางบริการ ของเรื่องเดิม — ปิดไว้ (ค่าเป็นศูนย์ ทางเดิมในฟองจึงนิ่ง) */
     sprout: 0,
     head,
@@ -601,6 +707,44 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     })
   }, [font])
   useEffect(() => () => words.forEach((x) => x.geo.dispose()), [words])
+  /** ป้าย Design / Developer สองข้างฟองตอนเป็นสวิตช์ — ตัวอักษรชุดเดียวกับข้อความในฟอง */
+  const roleLabels = useMemo(() => {
+    const opts = { font, size: FS, depth: 3, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.5, bevelSegments: 2 }
+    return ROLE_LABELS.map((tx) => {
+      const geo = new TextGeometry(tx, opts)
+      geo.computeBoundingBox()
+      const b = geo.boundingBox as THREE.Box3
+      return { geo, w: b.max.x - b.min.x }
+    })
+  }, [font])
+  useEffect(() => () => roleLabels.forEach((x) => x.geo.dispose()), [roleLabels])
+  const roleLabelRefs = useRef<(THREE.Mesh | null)[]>([])
+  const roleKnob = useRef<THREE.Group>(null)
+  /** เส้นของไอคอน morph — ต่อเส้น: แท่งกลาง + ปลายมนสองข้าง (ปลายมน = วงกลม จึงไม่บิดตอนเส้นยืด/หด) */
+  const iconSeg = useRef<{ bar: THREE.Mesh | null; a: THREE.Mesh | null; b: THREE.Mesh | null }[]>(ICON_PEN.map(() => ({ bar: null, a: null, b: null })))
+  const segGeo = useMemo(() => ({ bar: new THREE.PlaneGeometry(1, 1), cap: new THREE.CircleGeometry(1, 20) }), [])
+  useEffect(
+    () => () => {
+      segGeo.bar.dispose()
+      segGeo.cap.dispose()
+    },
+    [segGeo],
+  )
+  const roleKnobMat = useRef<THREE.MeshBasicMaterial>(null)
+  /** ข้อความเก่าของแชต — ทรงฟองตอน "Hello, I'm Joe" เต็ม (สำเนาตอนฟองนิ่งที่สถานะนั้น) + ข้อความ */
+  const histG = useRef<THREE.Group>(null)
+  const histShell = useRef<THREE.Mesh>(null)
+  const histInk = useRef<THREE.Mesh>(null)
+  const hist = useRef<{ geo: THREE.BufferGeometry | null; w: number; key: string }>({ geo: null, w: VB_W, key: '' })
+  useEffect(() => () => hist.current.geo?.dispose(), [])
+  /** ข้อความเก่าอันที่สอง = สวิตช์ (ทรงรางตอนเต็ม — ปุ่ม/ป้ายใช้ชุดเดียวกับตอนเล่น ย้ายตามกลุ่ม roleG) */
+  const hist2G = useRef<THREE.Group>(null)
+  const hist2Shell = useRef<THREE.Mesh>(null)
+  const hist2 = useRef<{ geo: THREE.BufferGeometry | null; w: number; key: string }>({ geo: null, w: VB_W, key: '' })
+  useEffect(() => () => hist2.current.geo?.dispose(), [])
+  const roleG = useRef<THREE.Group>(null)
+  /** สปริงของปุ่ม (ตำแหน่ง · ความเร็ว — หน่วย viewBox) · live = เคยวางแล้ว (ยังไม่วาง = เริ่มที่เป้า ไม่วิ่งมาจากศูนย์) */
+  const roleSpring = useRef({ x: 0, v: 0, live: false })
   /** ตัวอักษรรายตัวของสองคำ (ข้ามเว้นวรรค) — x = ระยะจากต้นคำตามข้อมูลฟอนต์ แบบเดียวกับที่ three วางตัวอักษร */
   const letters = useMemo(() => {
     const opts = { font, size: FS, depth: 3, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.8, bevelSize: 0.5, bevelSegments: 2 }
@@ -638,12 +782,15 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     [],
   )
   const dotGeo = useMemo(() => new THREE.SphereGeometry(5.5, 20, 14), [])
+  /** หมึกของป้ายสวิตช์ — สีตามหมึกข้อความทุกเฟรม แต่จางได้แยก (ฝั่งที่ปุ่มไม่อยู่จาง) */
+  const roleMats = useMemo(() => ROLE_LABELS.map(() => Object.assign(inkMat.clone(), { transparent: true })), [inkMat])
   useEffect(
     () => () => {
       inkMat.dispose()
       dotGeo.dispose()
+      roleMats.forEach((m) => m.dispose())
     },
-    [inkMat, dotGeo],
+    [inkMat, dotGeo, roleMats],
   )
 
   const root = useRef<THREE.Group>(null)
@@ -734,7 +881,7 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     /* เป็นป้ายแล้ว = เลิกเป็นช่องค้นหา: หางกลับมา แว่นขยายออกไปเป็นแว่นยักษ์ (ดู ./IsoSkills) */
     const srch = p.search * (1 - p.iso)
     const lead = SEARCH_LEAD * srch
-    const want = Math.max(VB_W, PAD_L + lead + tx.w + PAD_R + CARET_GAP * srch)
+    const want = lerp(Math.max(VB_W, PAD_L + lead + tx.w + PAD_R + CARET_GAP * srch), ROLE_W, p.role)
     width.current += (want - width.current) * (1 - Math.exp(-dt * 14))
     const w = width.current
     /* จอแคบ: ข้อความเต็มประโยคต้องไม่ล้นจอ — ย่อฟองให้ความกว้างสุดท้ายอยู่ในจอ 88% */
@@ -833,15 +980,33 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       const db = null as { hw: number; hh: number; r: number; cx: number } | null
       const fullKey = db
         ? `dev|${db.hw.toFixed(1)}|${db.hh.toFixed(1)}|${db.r.toFixed(1)}|${db.cx.toFixed(2)}|${t.bbThick}|${t.bbRound}`
-        : `${wq.toFixed(1)}|${srch.toFixed(3)}|${shrinkU.toFixed(1)}|${liquid.k.toFixed(2)}|${liquid.blobs.map((o) => `${o.x.toFixed(1)},${o.y.toFixed(1)},${o.hw.toFixed(1)},${o.hh.toFixed(1)},${o.r.toFixed(1)}`).join('|')}|${t.bbThick}|${t.bbRound}`
+        : `${wq.toFixed(1)}|${(srch * p.pill).toFixed(3)}|${shrinkU.toFixed(1)}|${liquid.k.toFixed(2)}|${liquid.blobs.map((o) => `${o.x.toFixed(1)},${o.y.toFixed(1)},${o.hw.toFixed(1)},${o.hh.toFixed(1)},${o.r.toFixed(1)}`).join('|')}|${t.bbThick}|${t.bbRound}`
       if (!geo.current || built.current !== fullKey) {
         geo.current?.dispose()
-        geo.current = db ? boxGeo(db, t.bbThick, t.bbRound) : liquidGeo(outline, wq, liquid.blobs, liquid.k, t.bbThick, t.bbRound, shrinkU, srch)
+        geo.current = db ? boxGeo(db, t.bbThick, t.bbRound) : liquidGeo(outline, wq, liquid.blobs, liquid.k, t.bbThick, t.bbRound, shrinkU, srch * p.pill)
         built.current = fullKey
         if (shell.current) shell.current.geometry = geo.current
       }
+      /* แชต: เก็บสำเนาทรงฟองตอน "Hello, I'm Joe" เต็มและนิ่ง — เป็นข้อความเก่าที่เลื่อนขึ้นตอนเล่าต่อ */
+      const hs = hist.current
+      if (p.line === 0 && p.chars === LINES[0].length && srch < 0.001 && p.role <= 0 && Math.abs(want - w) < 0.3 && hs.key !== fullKey && geo.current) {
+        hs.geo?.dispose()
+        hs.geo = geo.current.clone()
+        hs.w = w
+        hs.key = fullKey
+        if (histShell.current) histShell.current.geometry = hs.geo
+      }
+      /* แชต: สำเนาทรงรางสวิตช์ตอนเต็มและนิ่ง — ข้อความเก่าอันที่สอง */
+      const hs2 = hist2.current
+      if (p.role >= 0.999 && Math.abs(want - w) < 0.3 && hs2.key !== fullKey && geo.current) {
+        hs2.geo?.dispose()
+        hs2.geo = geo.current.clone()
+        hs2.w = w
+        hs2.key = fullKey
+        if (hist2Shell.current) hist2Shell.current.geometry = hs2.geo
+      }
     }
-    g.scale.setScalar(s * Math.max(1e-3, 1 - p.gone) * p.zoom)
+    g.scale.setScalar(s * Math.max(1e-3, 1 - p.gone) * p.zoom * p.pop)
     /**
      * หมุนแบบลอยตามลม ระหว่างม่านเมฆพาไปจอถัดไป — ควงหนึ่งรอบเต็มรอบแกนตั้งอย่างช้า ๆ
      * พร้อมเงยก้มกับเอียงเล็กน้อย มุมผูกกับระยะเลื่อน (หยุดเลื่อนหยุดหมุน) บวกการหายใจตามเวลา
@@ -860,6 +1025,11 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
      * (เคยลองหันตามสวิตช์ในฉาก — สวิตช์อยู่ซ้ายจอ ฟองอยู่ข้างตัวอักษร ตาเทียบกับตัวอักษรที่ติดกัน ผนังจึงโผล่ผิดข้าง)
      * ตั้งตรงตามทางเดินออกจากหัวเรื่อง */
     if (p.hl > 0) g.quaternion.premultiply(HL_Q.slerpQuaternions(HL_I, HL_E.setFromEuler(HL_R.set((t.hlRotX * Math.PI) / 180, (t.hlRotY * Math.PI) / 180, (t.hlRotZ * Math.PI) / 180)), p.hl))
+    /* beat ทักทาย: เอียงสามมิติ (HI_TILT) */
+    if (p.hiTilt > 0) {
+      HI_E.set((HI_TILT.x * Math.PI) / 180, (HI_TILT.y * Math.PI) / 180, 0)
+      g.quaternion.premultiply(HL_Q.slerpQuaternions(HL_I, HI_Q.setFromEuler(HI_E), p.hiTilt))
+    }
     /**
      * เฉือนแบบเดียวกับ skewY ของหัวเรื่อง (ขอบตั้งยังตั้งตรง ขอบนอนเอียง) — หมุนแทนไม่ได้ ขอบตั้งจะเอียงตาม
      * ทรงจึงไม่ทาบใบเดิมตอนรับไม้ ต่อเมทริกซ์เองเพราะ three ไม่มีช่องเฉือนในตำแหน่ง/หมุน/สเกล
@@ -882,7 +1052,7 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     const persp = p.tilt > 0 || p.flat > 0
     /* หมุนรอบแกนตั้งระหว่างทาง (spin) บนกล้องออร์โธจะดูแค่แบนลงแล้วกลับ — ใส่เพอร์สเปกทีฟให้ขอบที่หมุนออกไปหดเล็ก อ่านว่าหมุนจริง */
     const sn = spinNow()
-    if (!persp && sn > 0 && sn < 1) g.matrix.premultiply(PERSP)
+    if (!persp && ((sn > 0 && sn < 1) || p.hiTilt > 0)) g.matrix.premultiply(PERSP)
     /* ช่วงหงาย/ข้อความลอย ทั้งชุด (เครื่อง + ข้อความ) ลงมาจากกลางจอนิด · ตั้งเป็นโต๊ะทำงานแล้วไปตามท่าของมันเอง */
     const dropY = size.height * 0.1 * smooth(p.tilt / 0.6) * (1 - p.flat)
     const tg = textG.current
@@ -1203,8 +1373,8 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       glass.uniforms.uTileB.value.set(deckBubble.color)
       glass.uniforms.uTileA.value.copy(glass.uniforms.uTileB.value).lerp(WHITE, 0.38)
     }
-    /* ร่างเครื่อง = แก้วใสเกือบหมด (ไม่ให้ม่านขาวทับวิดเจ็ตสีสด) · ถูกเลือก = แก้วขาวขุ่น */
-    glass.uniforms.uFill.value = Math.min(0.9, 0.1 + 0.55 * p.frost - 0.08 * p.dev + 0.74 * p.sel)
+    /* ร่างเครื่อง = แก้วขุ่นเล็กน้อย (Joe 2026-12-12 "device โปร่งไป เอาขุ่นเล็กน้อย" — เดิม 0.02 ใสเกือบหมด) · ถูกเลือก = แก้วขาวขุ่น */
+    glass.uniforms.uFill.value = Math.min(0.9, 0.1 + 0.55 * p.frost + 0.1 * p.dev + 0.74 * p.sel)
     /* ทรงเครื่องบนจอ — แสงรอบเครื่อง (./DeviceHalo) กับกรอบเลือก (./workMotion) อ่านค่านี้ */
     deviceSpot.hw = DEVICE.hw * s
     deviceSpot.hh = DEVICE.hh * s
@@ -1335,7 +1505,7 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
      */
     const mg = magnifier.current
     if (mg) {
-      const k = p.search * (1 - clamp01(p.head * 3))
+      const k = p.search * (1 - clamp01(p.head * 3)) * (1 - p.role)
       /* แว่นยักษ์ของฉากรับไม้ต่อ ณ ท่านี้ (ตำแหน่ง/หมุน/ขนาดเดียวกัน) แล้วใบในฟองซ่อน */
       mg.visible = k > 0.01 && p.mag <= 0
       /* ร่างเครื่อง: แว่นขยายขึ้นไปเป็นไอคอนแอปเหนือข้อความ */
@@ -1357,7 +1527,7 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
     }
     const cr = caret.current
     /* พิมพ์จบแล้วข้อความลอกลอยออก — เคอร์เซอร์พิมพ์หมดหน้าที่ ไม่ตามข้อความขึ้นไป */
-    const caretOn = srch > 0.6 && p.head < 0.05 && p.caretOut < 0.3 && p.float <= 0
+    const caretOn = srch > 0.6 && p.head < 0.05 && p.caretOut < 0.3 && p.float <= 0 && p.role < 0.05
     /* ร่างเครื่อง: เคอร์เซอร์พิมพ์ตามไปท้ายบรรทัดที่สอง */
     /* บท wire: caret ตามลงไปกะพริบท้ายแถบค้นหาในจอ (เคอร์เซอร์ของหน้าโผล่จากตรงนั้นในบทค้นคว้า) */
     const kc = asWords ? wfK(p.wire, WF.length - 1) : 0
@@ -1367,6 +1537,148 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       cr.visible = caretOn && clock.elapsedTime % 1.06 < 0.56
       cr.position.set(caretX, caretY, lerp(t.bbThick / 2 + 1 + LAYER_Z[2] * p.float, WF_B.z, kc))
       cr.scale.setScalar(asWords ? lerp(1, TS, k2) : 1)
+    }
+    /**
+     * beat Design ⇄ Developer: ปุ่มของสวิตช์ใน hero (SwitchKnob) โผล่ในฟองฝั่งซ้าย (ที่ของแว่นขยาย) ไอคอนปากกา
+     * → เลื่อนลงแล้วไถลไปฝั่งขวาแบบสวิตช์ธรรมดา (Joe 2026-12-12 "เลื่อนซ้ายขวาตามปกติ" — ไม่พลิก ไม่เด้ง ไม่ยืด)
+     * สีปุ่มส้ม → ม่วง · ไอคอนปากกาหดหาย แล้ว </> ขยายขึ้นที่เดิมตอนกลางทาง · ป้ายสองข้างฟอง ฝั่งที่ปุ่มอยู่ชัด อีกฝั่งจาง
+     */
+    {
+      const rk = p.roleK
+      /**
+       * สองโหมด: เล่น (ช่วงหยุดสวิตช์ — อยู่ในฟองหลัก) · ข้อความเก่า (หลังช่วงหยุด — ค้างฝั่ง Designer ตามสำเนาราง hist2 ที่เลื่อนขึ้น)
+       * ข้อความเก่า: กลุ่ม roleG ย้ายไปที่สำเนาราง (หารการเด้งของฟองใหม่ออก) · ความกว้างรางใช้ของสำเนา
+       */
+      const playing = rk > 0 && rk < 1 && p.on
+      const hs2 = hist2.current
+      const old = !playing && !!hs2.geo && p.histUp2 > 0 && p.histOut < 1 && p.head <= 0 && p.float <= 0 && p.on
+      const vis = playing ? smooth(at(rk, ROLE_PH.knobIn)) * (1 - smooth(at(rk, ROLE_PH.knobOut))) : old ? 1 : 0
+      const wr = old ? hs2.w : w
+      const rg = roleG.current
+      if (rg) {
+        if (old) {
+          const slot = VB_H + CHAT.gap
+          rg.position.set(-w / 2 + hs2.w / 2, slot * p.histUp2 + slot * 1.6 * p.histOut, 0).divideScalar(p.pop)
+          rg.scale.setScalar(Math.max(1e-3, 1 - p.histOut * 0.6) / p.pop)
+        } else {
+          rg.position.set(0, 0, 0)
+          rg.scale.setScalar(1)
+        }
+      }
+      const kn = roleKnob.current
+      const sr = old ? 1 : at(rk, ROLE_PH.slide)
+      if (kn) {
+        kn.visible = vis > 0.002
+        if (kn.visible) {
+          const end = wr / 2 - VB_H / 2
+          const goal = lerp(-end, end, inOut01(sr))
+          const sp = roleSpring.current
+          if (!sp.live || old) {
+            sp.x = goal
+            sp.v = 0
+            sp.live = true
+          }
+          /* สปริงตามเป้า — ก้าวย่อยให้นิ่งแม้เฟรมตก */
+          const h = Math.min(dt, 1 / 20) / 2
+          for (let n = 0; n < 2; n++) {
+            sp.v += (ROLE_LIQ.k * (goal - sp.x) - ROLE_LIQ.c * sp.v) * h
+            sp.x += sp.v * h
+          }
+          /* ยังขยับ = ขอเฟรมต่อ (แคนวาสวาดตามคำขอ — หยุดเลื่อนแล้วปุ่มยังต้องย้วยจนนิ่ง) */
+          if (Math.abs(sp.v) > 0.5 || Math.abs(goal - sp.x) > 0.05) invalidate()
+          /* ยืดตามความเร็ว — หัว (ฝั่งที่วิ่งไป) อยู่ที่ตำแหน่งสปริง หางลากตามหลัง (กลางปุ่มถอยไปทางหางเท่าครึ่งที่ยืด) */
+          liquidKnob(roleKnobMat.current)
+          /* หางยืดได้แค่ถึงปลายราง (ไม่ทะลุราง) — ออกตัวจากปลายจึงค่อย ๆ ยืดออกจากผนังแบบของเหลว */
+          const room = Math.max(0, (sp.v > 0 ? sp.x + end : end - sp.x) / 2)
+          const len = Math.min(ROLE_KR * ROLE_LIQ.max, Math.abs(sp.v) * ROLE_LIQ.len, room)
+          roleLen.value = len
+          const k = Math.max(1e-3, smooth(vis))
+          const sq = 1 - ROLE_LIQ.squash * (len / (ROLE_KR * ROLE_LIQ.max))
+          kn.position.set(sp.x - Math.sign(sp.v) * len, 0, t.bbThick / 2 - (t.bbThick * 0.66) / 2 + 1.5)
+          kn.rotation.set(0, 0, 0)
+          kn.scale.set(k, k * sq, k)
+        } else roleSpring.current.live = false
+      }
+      /* สลับไอคอนที่เดิม: ปากกาหดหายครึ่งแรกของทาง แล้ว </> ขยายขึ้นครึ่งหลัง · สีปุ่ม/ป้ายเปลี่ยนตามทาง */
+      const side = smooth((sr - 0.3) / 0.4)
+      /* ไอคอน morph: ปลายเส้นแต่ละเส้นไหลจาก </> ไปหาปากการะหว่างไถล (ขนาด/ความหนาเส้นเท่าไอคอนของสวิตช์ใน hero) */
+      const ik = (ROLE_KR * 2 * 0.95) / 24
+      const ir = 0.75 * ik
+      iconSeg.current.forEach((sg, i) => {
+        const m = inOut01(clamp01((sr - 0.22 - i * ICON_STAG) / (0.5 - ICON_STAG * 5)))
+        /* เริ่ม = </> (Developer) · จบ = ปากกา (Designer) */
+        const P = ICON_CODE[i]
+        const C = ICON_PEN[i]
+        const ax = (lerp(P[0], C[0], m) - 12) * ik
+        const ay = (12 - lerp(P[1], C[1], m)) * ik
+        const bx = (lerp(P[2], C[2], m) - 12) * ik
+        const by = (12 - lerp(P[3], C[3], m)) * ik
+        const len = Math.hypot(bx - ax, by - ay)
+        if (sg.bar) {
+          sg.bar.position.set((ax + bx) / 2, (ay + by) / 2, 0)
+          sg.bar.rotation.set(0, 0, Math.atan2(by - ay, bx - ax))
+          sg.bar.scale.set(Math.max(1e-3, len), ir * 2, 1)
+        }
+        sg.a?.position.set(ax, ay, 0)
+        sg.a?.scale.setScalar(ir)
+        sg.b?.position.set(bx, by, 0)
+        sg.b?.scale.setScalar(ir)
+      })
+      if (roleKnobMat.current) roleKnobMat.current.color.copy(ROLE_C.copy(ROLE_COLORS[0].knob).lerp(ROLE_COLORS[1].knob, side))
+      roleLabels.forEach((lb, i) => {
+        const lm = roleLabelRefs.current[i]
+        const mt = roleMats[i]
+        if (!lm) return
+        lm.visible = vis > 0.002
+        if (!lm.visible) return
+        /* ฝั่งที่เลือก = สีของบทบาทนั้น · อีกฝั่ง = หมึกเดิมจาง ๆ */
+        const act = i === 0 ? 1 - side : side
+        mt.color.copy(inkMat.color).lerp(ROLE_COLORS[i].label, act)
+        /* เรืองในตัวเบาลงตอนเป็นสีบทบาท — เรืองเต็มแล้วส้มซีดเป็นเหลือง ม่วงซีดเป็นขาว */
+        mt.emissive.copy(inkMat.emissive).lerp(ROLE_C.copy(ROLE_COLORS[i].label).multiplyScalar(0.35), act)
+        mt.opacity = vis * (0.35 + act * 0.65)
+        /* ไหลออกจากขอบฟองตอนโผล่ */
+        const off = (1 - vis) * 24
+        const x = i === 0 ? -wr / 2 - ROLE_GAP - lb.w + off : wr / 2 + ROLE_GAP - off
+        lm.position.set(x, -tx.midY + 2, t.bbThick / 2 + 1)
+      })
+    }
+    /**
+     * แชต: ข้อความเก่า ("Hello, I'm Joe") — เริ่มทับที่ฟองเดิมพอดี แล้วเลื่อนขึ้นหนึ่งช่อง (ชิดซ้ายกับฟองใหม่)
+     * ค้างระหว่างช่องค้นหา/สวิตช์ · พอเริ่มพิมพ์ประโยคที่สอง เลื่อนขึ้นพ้นไปพร้อมหดลง
+     */
+    {
+      const hg = histG.current
+      const hs = hist.current
+      const on = !!hs.geo && p.histUp > 0 && p.histOut < 1 && p.head <= 0 && p.float <= 0
+      if (hg) {
+        hg.visible = on
+        if (on) {
+          const slot = VB_H + CHAT.gap
+          const out = p.histOut
+          /* ข้อความเก่าอยู่ในกลุ่มฟอง — หารการเด้งของฟองใหม่ (pop) ออก ให้ขนาด/ตำแหน่งนิ่ง · ชิดซ้ายกับขอบฟองใหม่ตอนโตเต็ม (ไม่ใช่ตอนยังเด้ง) */
+          hg.position.set(-w / 2 + hs.w / 2, slot * (p.histUp + p.histUp2) + slot * 1.6 * out, 0).divideScalar(p.pop)
+          hg.scale.setScalar(Math.max(1e-3, 1 - out * 0.6) / p.pop)
+        }
+      }
+      /* ข้อความเก่าอันที่สอง (สวิตช์) — ทรงราง (ปุ่ม/ป้ายตามไปด้วยกลุ่ม roleG ข้างบน) */
+      const hg2 = hist2G.current
+      const hs2 = hist2.current
+      const on2 = !!hs2.geo && p.histUp2 > 0 && p.histOut < 1 && p.head <= 0 && p.float <= 0 && !(p.roleK > 0 && p.roleK < 1)
+      if (hg2) {
+        hg2.visible = on2
+        if (on2) {
+          const slot = VB_H + CHAT.gap
+          hg2.position.set(-w / 2 + hs2.w / 2, slot * p.histUp2 + slot * 1.6 * p.histOut, 0).divideScalar(p.pop)
+          hg2.scale.setScalar(Math.max(1e-3, 1 - p.histOut * 0.6) / p.pop)
+        }
+      }
+      const hi = histInk.current
+      const full = texts[0][LINES[0].length]
+      if (hi && full.geo) {
+        hi.geometry = full.geo
+        hi.position.set(-hs.w / 2 + PAD_L, -full.midY + 2, t.bbThick / 2 + 1)
+      }
     }
     /* ที่ของเคอร์เซอร์พิมพ์บนจอ — เคอร์เซอร์ของหน้าโผล่จากตรงนี้ (./workMotion) */
     CARET_P.set(caretX, caretY, lerp(t.bbThick / 2 + 1 + LAYER_Z[2] * p.float, WF_B.z, kc)).applyMatrix4(tg ? tg.matrix : g.matrix)
@@ -1392,6 +1704,15 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
       <group ref={root} matrixAutoUpdate={false}>
         {/* แก้วแบบ Liquid Glass (ดู ./liquidGlass) — ตัวอักษรวาดหลังแก้ว (renderOrder) จึงคมทับผิวแก้ว */}
         <mesh ref={shell} material={glass} frustumCulled={false} />
+        {/* แชต: ข้อความเก่า (CHAT) — ทรงฟอง + ข้อความ ตั้งในลูปเฟรม */}
+        <group ref={histG} visible={false}>
+          <mesh ref={histShell} material={glass} frustumCulled={false} />
+          <mesh ref={histInk} material={inkMat} renderOrder={2} />
+        </group>
+        {/* แชต: ข้อความเก่าอันที่สอง — ทรงรางสวิตช์ */}
+        <group ref={hist2G} visible={false}>
+          <mesh ref={hist2Shell} material={glass} frustumCulled={false} />
+        </group>
         {/* ไอคอนของบริการแรก (UX/UI — ปากกาออกแบบ) บนหน้าวงกลมแรก */}
         <mesh ref={icon} geometry={iconGeo} material={iconMat} renderOrder={3} visible={false} />
         {/* เงานุ่มบนผิวเครื่อง (หงายตามเครื่อง) — ข้อความจริงลอยอยู่ในกลุ่มข้างล่าง */}
@@ -1454,6 +1775,51 @@ function Bubble({ pose, wake }: { pose: React.RefObject<Pose>; wake: React.RefOb
           <mesh geometry={searchGeo.handle} material={iconMat} renderOrder={3} />
         </group>
         <mesh ref={caret} geometry={searchGeo.caret} material={iconMat} renderOrder={3} visible={false} />
+        {/* beat Design ⇄ Developer — ปุ่มตัวเดียวกับสวิตช์ใน hero + ไอคอนปากกา (ฝั่ง Design) */}
+        <group ref={roleG}>
+        <SwitchKnob ref={roleKnob} icon={0} iconRef={undefined} matRef={roleKnobMat} colors={ROLE_KNOB_BAKE} kr={ROLE_KR} kd={t.bbThick * 0.66} visible={false}>
+          {/* ไอคอน morph </> → ปากกา (ICON_CODE / ICON_PEN) — ตำแหน่ง/ขนาดตั้งในลูปเฟรม */}
+          <group position={[0, 0, 0.5]}>
+            {ICON_PEN.map((_, i) => (
+              <group key={i}>
+                <mesh
+                  geometry={segGeo.bar}
+                  material={iconMat}
+                  ref={(el) => {
+                    iconSeg.current[i].bar = el
+                  }}
+                />
+                <mesh
+                  geometry={segGeo.cap}
+                  material={iconMat}
+                  ref={(el) => {
+                    iconSeg.current[i].a = el
+                  }}
+                />
+                <mesh
+                  geometry={segGeo.cap}
+                  material={iconMat}
+                  ref={(el) => {
+                    iconSeg.current[i].b = el
+                  }}
+                />
+              </group>
+            ))}
+          </group>
+        </SwitchKnob>
+        {roleLabels.map((lb, i) => (
+          <mesh
+            key={i}
+            geometry={lb.geo}
+            material={roleMats[i]}
+            renderOrder={2}
+            visible={false}
+            ref={(el) => {
+              roleLabelRefs.current[i] = el
+            }}
+          />
+        ))}
+        </group>
         {[0, 1, 2].map((i) => (
           <mesh
             key={i}

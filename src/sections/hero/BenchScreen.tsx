@@ -10,7 +10,7 @@ import { faceShot } from './FaceShot'
  * (หน้าเต็มจอคลุมการ์ด/วิดเจ็ตบนจอเครื่องทั้งหมด · คู่กับ ISLAND_PROPS ใน ./ResearchPlatform)
  */
 const FACE_SCREEN = false
-import { storySv2 } from '@/sections/skystory/beats'
+import { storySv2, EMP_HOLD, EMP_LAND, RIPPLE_AT } from '@/sections/skystory/beats'
 import { DECK_WORKS } from './WorksGallery'
 import {
   DEVICE,
@@ -1339,7 +1339,7 @@ export function BenchScreen({ frame }: { frame: React.RefObject<{ on: boolean; b
      */
     const dm = dropRef.current
     if (dm) {
-      const e = clamp01((b.morph - 0.58) / 0.42)
+      const e = clamp01((b.morph - RIPPLE_AT) / (1 - RIPPLE_AT))
       drop.mat.uniforms.uC.value.set(0, 357)
       dm.visible = e > 0 && e < 1
       if (dm.visible) {
@@ -1357,7 +1357,8 @@ export function BenchScreen({ frame }: { frame: React.RefObject<{ on: boolean; b
       if (at.prev < LANDED && b.morph >= LANDED) at.t0 = t
       if (b.morph < 0.9) at.t0 = -1
       at.prev = b.morph
-      const e = at.t0 < 0 ? 0 : (t - at.t0) / 1.1
+      /* slow motion (EMP_HOLD — skystory/beats): ระลอกแผ่ตามระยะเลื่อน ค่อย ๆ กระจายจนสุดช่วง — เวลาไม่ใช้แล้ว */
+      const e = b.sv2 < EMP_LAND ? 0 : clamp01((b.sv2 - EMP_LAND) / (EMP_HOLD.b - EMP_LAND))
       im.visible = e > 0 && e < 1
       if (im.visible) {
         islandDrop.mat.uniforms.uC.value.set(0, -246)

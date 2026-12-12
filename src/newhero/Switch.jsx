@@ -173,6 +173,79 @@ function useGlassBuffer(meshRef, resolution, enabled) {
   return fbo.texture
 }
 
+/**
+ * ปุ่มของสวิตช์ (แผ่นกลมม่วงหนา + ไอคอน `</>`) — แยกออกมาให้ที่อื่นใช้ปุ่มเดียวกันได้
+ * (ฟองคำพูดตอนเป็นสวิตช์ Design ⇄ Developer — sections/hero/BubbleTraveler)
+ *
+ * kr = รัศมี · kd = ความหนา · icon = ขนาดไอคอนเทียบเส้นผ่านศูนย์กลาง (0 = ไม่มี)
+ * iconRef = กลุ่มไอคอน `</>` (คนใช้หมุน/ย่อเองได้) · children = ของอื่นบนหน้าปุ่ม (พิกัดหน้าปุ่ม)
+ * colors = [หน้า, หลัง] ที่อบลงจุด (ไล่ตามความหนา) · matRef = วัสดุของปุ่ม (อบเป็นเทาแล้วย้อมสีทับ = เปลี่ยนสีปุ่มได้ทั้งก้อน)
+ */
+export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, matRef, children, ...props }) {
+  const knob = useMemo(() => {
+    const g = new THREE.CylinderGeometry(kr, kr, kd, 32)
+    g.rotateX(Math.PI / 2)
+    // ไล่จากหน้าปุ่ม (+z) ไปด้านหลัง สันข้างจึงเข้มกว่าหน้าเสมอ ไม่ว่ากล้องอยู่มุมไหน
+    return bakeGradient(g, colors[0], colors[1], [0, 0, -1])
+  }, [kr, kd, colors])
+
+  /**
+   * ไอคอน `</>` จากดีไซน์ซิสเทม (Figma 12761:158848)
+   *
+   * ถอดเป็นเส้นตรงห้าเส้นจากพิกัดจริงในไฟล์ SVG ขนาด 24x24 ไม่ได้กะเอาจากภาพ —
+   * ปลายเส้นใน SVG เป็นหัวมน จึงปั้นด้วยแคปซูล ปลายมนของมันคือ round cap พอดี
+   * เก็บพิกัดไว้ในหน่วย SVG ตรง ๆ แล้วค่อยแปลงตอนใช้ ถ้าวันหนึ่งไอคอนเปลี่ยน
+   * ก็เทียบกับไฟล์ต้นทางได้ทันทีโดยไม่ต้องถอดเลขกลับ
+   */
+  const iconSize = kr * 2 * icon
+  const bars = useMemo(() => {
+    // icon 0 = ไม่มีไอคอน (ภาพ ref ปุ่มเป็นแผ่นม่วงเรียบ ๆ)
+    if (icon <= 0) return []
+    /** [x1, y1, x2, y2] ในระบบพิกัดของ SVG: จุดกำเนิดมุมบนซ้าย แกน y ชี้ลง */
+    const SEGS = [
+      [6.72, 9.114, 3.257, 12], // < ท่อนบน
+      [3.257, 12, 6.72, 14.886], // < ท่อนล่าง
+      [17.28, 9.114, 20.743, 12], // > ท่อนบน
+      [20.743, 12, 17.28, 14.886], // > ท่อนล่าง
+      [16.058, 4.134, 7.943, 19.866], // ขีดทแยง
+    ]
+    const k = iconSize / 24
+    const t = 0.75 * k
+    return SEGS.map(([x1, y1, x2, y2]) => {
+      const dx = (x2 - x1) * k
+      // แกน y ของ SVG ชี้ลง ของฉากชี้ขึ้น — กลับทิศตอนแปลง ไม่ใช่ตอนกรอกพิกัด
+      const dy = -(y2 - y1) * k
+      const seg = Math.hypot(dx, dy)
+      return {
+        geo: new THREE.CapsuleGeometry(t, Math.max(0.0001, seg - t * 2), 4, 12),
+        // แกนยาวของแคปซูลอยู่ตามแกน y หมุนรอบ z ให้ไปทับทิศของเส้น
+        rot: Math.atan2(-dx, dy),
+        pos: [((x1 + x2) / 2 - 12) * k, (12 - (y1 + y2) / 2) * k],
+      }
+    })
+  }, [iconSize])
+
+  useDisposable([knob, ...bars.map((b) => b.geo)])
+  return (
+    <group ref={ref} {...props}>
+      <mesh geometry={knob}>
+        <meshBasicMaterial ref={matRef} vertexColors toneMapped={false} />
+      </mesh>
+      {/* ไอคอนบนหน้าปุ่ม — ยกพ้นหน้าปุ่มเล็กน้อยไม่ให้ z-fighting */}
+      <group position={[0, 0, kd / 2 + kr * 0.02]}>
+        <group ref={iconRef}>
+          {bars.map((b, i) => (
+            <mesh key={i} geometry={b.geo} position={[b.pos[0], b.pos[1], 0]} rotation={[0, 0, b.rot]}>
+              <meshBasicMaterial color={ICON} toneMapped={false} />
+            </mesh>
+          ))}
+        </group>
+        {children}
+      </group>
+    </group>
+  )
+}
+
 export function Switch({
   /** ความยาวรางเทียบความสูง — 2 คือสัดส่วนของ toggle มาตรฐาน */
   len = 2,
@@ -254,50 +327,7 @@ export function Switch({
    * และไม่มีวงแหวนขอบ — ในภาพอ้างอิงวงกลมเป็นแผ่นเรียบ ไม่มีกรอบ
    */
   const kd = depth * knobThick
-  const knob = useMemo(() => {
-    const g = new THREE.CylinderGeometry(kr, kr, kd, 32)
-    g.rotateX(Math.PI / 2)
-    // ไล่จากหน้าปุ่ม (+z) ไปด้านหลัง สันข้างจึงเข้มกว่าหน้าเสมอ ไม่ว่ากล้องอยู่มุมไหน
-    return bakeGradient(g, KNOB[0], KNOB[1], [0, 0, -1])
-  }, [kr, kd])
-
-  /**
-   * ไอคอน `</>` จากดีไซน์ซิสเทม (Figma 12761:158848)
-   *
-   * ถอดเป็นเส้นตรงห้าเส้นจากพิกัดจริงในไฟล์ SVG ขนาด 24x24 ไม่ได้กะเอาจากภาพ —
-   * ปลายเส้นใน SVG เป็นหัวมน จึงปั้นด้วยแคปซูล ปลายมนของมันคือ round cap พอดี
-   * เก็บพิกัดไว้ในหน่วย SVG ตรง ๆ แล้วค่อยแปลงตอนใช้ ถ้าวันหนึ่งไอคอนเปลี่ยน
-   * ก็เทียบกับไฟล์ต้นทางได้ทันทีโดยไม่ต้องถอดเลขกลับ
-   */
-  const iconSize = kr * 2 * icon
-  const bars = useMemo(() => {
-    // icon 0 = ไม่มีไอคอน (ภาพ ref ปุ่มเป็นแผ่นม่วงเรียบ ๆ)
-    if (icon <= 0) return []
-    /** [x1, y1, x2, y2] ในระบบพิกัดของ SVG: จุดกำเนิดมุมบนซ้าย แกน y ชี้ลง */
-    const SEGS = [
-      [6.72, 9.114, 3.257, 12], // < ท่อนบน
-      [3.257, 12, 6.72, 14.886], // < ท่อนล่าง
-      [17.28, 9.114, 20.743, 12], // > ท่อนบน
-      [20.743, 12, 17.28, 14.886], // > ท่อนล่าง
-      [16.058, 4.134, 7.943, 19.866], // ขีดทแยง
-    ]
-    const k = iconSize / 24
-    const t = 0.75 * k
-    return SEGS.map(([x1, y1, x2, y2]) => {
-      const dx = (x2 - x1) * k
-      // แกน y ของ SVG ชี้ลง ของฉากชี้ขึ้น — กลับทิศตอนแปลง ไม่ใช่ตอนกรอกพิกัด
-      const dy = -(y2 - y1) * k
-      const seg = Math.hypot(dx, dy)
-      return {
-        geo: new THREE.CapsuleGeometry(t, Math.max(0.0001, seg - t * 2), 4, 12),
-        // แกนยาวของแคปซูลอยู่ตามแกน y หมุนรอบ z ให้ไปทับทิศของเส้น
-        rot: Math.atan2(-dx, dy),
-        pos: [((x1 + x2) / 2 - 12) * k, (12 - (y1 + y2) / 2) * k],
-      }
-    })
-  }, [iconSize])
-
-  useDisposable([track, knob, ...bars.map((b) => b.geo)])
+  useDisposable([track])
 
   /**
    * สุดทางแล้วปุ่มยื่นพ้นปลายรางออกมาเล็กน้อย ตามภาพอ้างอิง
@@ -458,20 +488,7 @@ export function Switch({
         </lineSegments>
       )}
       {/* ปุ่มจมอยู่ในเนื้อราง หน้าปุ่มเกือบชิดหน้าราง */}
-      <group ref={knobRef} position={[knobX, 0, depth / 2 - kd / 2 + depth * knobProud]}>
-        <mesh geometry={knob}>
-          <meshBasicMaterial vertexColors toneMapped={false} />
-        </mesh>
-
-        {/* ไอคอนบนหน้าปุ่ม — ยกพ้นหน้าปุ่มเล็กน้อยไม่ให้ z-fighting */}
-        <group position={[0, 0, kd / 2 + kr * 0.02]}>
-          {bars.map((b, i) => (
-            <mesh key={i} geometry={b.geo} position={[b.pos[0], b.pos[1], 0]} rotation={[0, 0, b.rot]}>
-              <meshBasicMaterial color={ICON} toneMapped={false} />
-            </mesh>
-          ))}
-        </group>
-      </group>
+      <SwitchKnob ref={knobRef} kr={kr} kd={kd} icon={icon} position={[knobX, 0, depth / 2 - kd / 2 + depth * knobProud]} />
     </group>
   )
 }

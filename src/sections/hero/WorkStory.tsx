@@ -10,7 +10,7 @@ import { DeviceHalo } from './DeviceHalo'
 import { BenchScreen } from './BenchScreen'
 import { FaceShotMaker } from './FaceShot'
 import { FallSky, storyHour, type FallPose } from './FallSky'
-import { BEAT, endOf, storySv2 } from '@/sections/skystory/beats'
+import { BEAT, EMP_HOLD, RIPPLE_SV2, empHold, endOf, storySv2 } from '@/sections/skystory/beats'
 import { SlingGate } from './SlingGate'
 import { HoldHand } from './HoldHand'
 import { GrassStage } from './GrassStage'
@@ -30,8 +30,9 @@ import { SlingRider } from './SlingRider'
 import { AsciiClouds, type CloudBlob } from '@/components/AsciiClouds'
 import { DECK_WORKS } from './WorksGallery'
 import { ISLAND } from './ResearchPlatform'
+import { Headline3D, Headline3DField, kickHeadlines } from './Headline3D'
 import { BRAND_ICONS } from '../stack/brand-icons'
-import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, CODE_HOME, PLANET_EMERGE, GRASS_OPEN, CUT, matPhase, type WorkBeats } from './workMotion'
+import { CODE_HIT, HIT_FLY, FOV, camDist, clamp01, inOut, lerp, devHook, devScreen, headPose, isTall, smooth, workBeats, worksPostSm, worksWordLayout, worksUI, TILE_SLOTS, WORKS_HAND, WORKS_HOLD, WORKS_TEXT, STORY_FONT, GRASS_STORY, NO_CRASH, PLANET_STORY, MAP_STORY, ROAD_STORY, ASCII_STORY, DESK_STORY, SWITCHER_STORY, FOLD_STORY, STICKER_STORY, ROLO_STORY, ICON_OUT, CRASH_HIT, CODE_HOME, PLANET_EMERGE, GRASS_OPEN, CUT, matPhase, type WorkBeats } from './workMotion'
 
 /**
  * เครื่องแก้วเป็นโต๊ะทำงาน — เรื่องต่อจาก "Here is what I do"
@@ -210,7 +211,8 @@ function disMask(el: HTMLElement, text: string, prev: DisMask | null): DisMask |
 
 /* เรื่อง rolodex: Selected Work เป็นบทที่สี่ในชุดเดียวกัน (คำใหญ่ขาว ตัวทึบหลังเครื่อง + เส้นขอบ) — จังหวะอยู่ที่ rolodexWord */
 const SKILL_WORDS: { key: 'study' | 'design' | 'code' | 'works'; w: string }[] = [
-  { key: 'study', w: 'Research' },
+  /* บทแรกเป็นคำ Design (Joe 2026-12-12 "Research ไม่เอาแล้ว ใช้คำว่า Design") — ต่อเนื่องกับหัวข้อช่วง slow motion (EMPATHY.head) */
+  { key: 'study', w: 'Design' },
   { key: 'design', w: 'Design' },
   { key: 'code', w: 'Code' },
   ...(ROLO_STORY ? [{ key: 'works' as const, w: 'Selected Work' }] : []),
@@ -226,6 +228,48 @@ const SKILL_DESC: Partial<Record<'study' | 'design' | 'code', { kick: string; te
   design: { kick: 'UX / UI Design', text: 'Shaping insights into flows, wireframes and polished interfaces people enjoy using.' },
   code: { kick: 'Front-end Development', text: 'Bringing a design into a real, functional application.' },
 }
+/**
+ * ช่วงคั่นหลังบท Research (EMP_HOLD — skystory/beats · Joe 2026-12-12 "คั่นด้วย description เล่าไปในเชิงการ empathy user"):
+ * เรื่องหยุดค้าง กล้อง close-up หมุนไปอีกมุม (workMotion benchPose) แล้วคำอธิบายนี้ขึ้นให้อ่าน · ข้อความร่าง Joe แก้ได้ที่นี่ที่เดียว
+ */
+/* ไม่มีป้ายหัวข้อ (Joe "เอา badge ออก มัน AI มาก") · หัวข้อสั้นเป็น punchline · เนื้อความสว่างทีละคำตามระยะเลื่อน (read progress) */
+const EMPATHY = {
+  /**
+   * punchline สองท่อน (Joe 2026-12-12 "ใช้คำว่า Design · beat ต่อไปค่อยโผล่คำว่า for impact"):
+   * คำ Design (head) ไหลจากคำใหญ่ไปซ้ายบน แล้ว tail ต่อท้ายทันทีในช่วง slow motion = "Design for impact" (Joe "for impact หมายถึงตั้งแต่ตอนนี้")
+   */
+  head: 'Design',
+  /* "for impact" กระแทกขึ้นพร้อมระลอกน้ำที่แท่นแตะเครื่อง (RIPPLE_SV2 — Joe "ให้คำว่า impact ขึ้นพร้อม ripple ล้อกัน") */
+  tail: 'for impact',
+  /* ห้ามมีขีดยาว (em dash) ในข้อความบนหน้า — Joe: อ่านแล้วเป็น AI */
+  /* ข้อความชั่วคราว — Joe จะเขียนเอง (Joe 2026-12-12 "ใส่เป็น lorem ipsum ไปก่อน") */
+  text: 'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.',
+}
+const EMPATHY_WORDS = EMPATHY.text.split(' ')
+/** ช่วงอ่าน (สัดส่วนของช่วงหยุด) — คำแรกสว่างตอน a · คำสุดท้ายสว่างตอน a + d */
+const EMP_READ = [0.38, 0.38] as const
+/**
+ * หัวข้อเป็นตัวอักษร 3D แบบหัวเรื่อง hero (Joe 2026-12-12 "เอาเป็น 3D Text เหมือน hero") — Headline3DField ชุดเดียวกัน
+ * "Design" ปั้นที่ขนาดคำใหญ่ของบท (EMP_BIG) แล้วย่อลงด้วย CSS ไปขนาดหัวข้อ (ย่อไม่แตก — ขยายแคนวาสจะเบลอ)
+ * "for impact" ปั้นที่ขนาดหัวข้อ (EMP_HEAD) · ขนาด px คิดสูตรเดียวกับ clamp ของ CSS
+ */
+const EMP_FONT = "'Momo Trust Display', var(--v3-display)"
+/**
+ * มุมตัวอักษร 3D (องศา) — หันตรง ไม่มีแม่เหล็ก · ตอนเป็นคำใหญ่หันตรงก่อน แล้วค่อยเงย EMP_LEAN องศาไปพร้อมที่ย่อขึ้นเป็นหัวข้อ
+ * (Joe "แก้มุมหันตรง" · "เงยเล็กน้อย" · "appear design ตอนแรกให้หันตรงก่อนแล้วค่อยเงย")
+ */
+const EMP_ROT = [0, 0, 0] as const
+const EMP_LEAN = -8
+/**
+ * ทรง/ไฟของตัวอักษร 3D ช่วงนี้ (Joe "มนดูหนาไป และ shading ไม่ match env vibe"): ขอบมนบางกว่าหัวเรื่อง hero · ตัวบางลงนิด
+ * ไฟชุด dusk (ฟ้าครามบน · ส้มสะท้อนล่าง) · เผื่อขอบแคนวาสมากขึ้น (หาง g ของคำใหญ่โดนตัด)
+ */
+const EMP_LOOK = { depth: 0.3, bevT: 0.018, bevS: 0.02, alb: 0.9, emis: 0.05 } as const
+const EMP_PAD = 140
+/** parallax หันตามเมาส์ (เรเดียนสูงสุด — Joe "ให้มันหันเบา ๆ ตามเมาส์") */
+const EMP_PAR = 0.12
+const empBig = (vw: number) => Math.min(420, Math.max(110, vw * 0.23))
+const empHeadFs = (vw: number) => Math.min(140, Math.max(44, vw * 0.07))
 const WORD_CLS = 'absolute top-[28%] left-1/2 leading-none font-bold tracking-[-0.055em] whitespace-nowrap text-white will-change-[transform,opacity,filter]'
 /* CODE_FRONT: บท Code เป็นหัวเรื่องหน้าเครื่องระดับขอบฟ้า · ปิด = คำใหญ่หลังเครื่องแบบบทอื่น (ของเดิม) */
 const wordStyle = (key: string) =>
@@ -285,6 +329,16 @@ export function WorkStory() {
   const bigWords = useRef<(HTMLDivElement | null)[]>([])
   /** คำอธิบายเหนือคำใหญ่ (SKILL_DESC) — ตามจังหวะคำใหญ่ของบทเดียวกัน */
   const bigDesc = useRef<(HTMLDivElement | null)[]>([])
+  const empDesc = useRef<HTMLDivElement>(null)
+  const empWords = useRef<(HTMLSpanElement | null)[]>([])
+  /** กล่อง 3D "Design" (ปั้นที่ขนาดคำใหญ่) · กล่อง 3D "for impact" (ขนาดหัวข้อ) */
+  const empHead = useRef<HTMLDivElement>(null)
+  const empTail = useRef<HTMLDivElement>(null)
+  /** มุมเงยของหัวข้อ 3D (เรเดียน) — ลูปเลื่อนขยับตามท่าย่อ (ดู EMP_LEAN) */
+  const empLean = useRef({ x: 0 }).current
+  /** "for impact" ถึงคิวโชว์ (ข้ามจังหวะระลอกน้ำแล้ว) — ตัวอักษรเล่นท่าโผล่ทีละตัวของหัวเรื่อง 3D เอง */
+  const [impactOn, setImpactOn] = useState(false)
+  const impactRef = useRef(false)
   /** ชั้นเส้นขอบหน้าวัตถุ — ตรงที่เครื่อง/island บังตัวทึบ คำยังอ่านได้เป็นเส้นขอบ */
   const bigLines = useRef<(HTMLDivElement | null)[]>([])
   /* คำพื้นหลัง My Works — ขึ้นตอนเล่มงานกำลังคลี่ (BenchScreen) */
@@ -990,8 +1044,14 @@ export function WorkStory() {
         }
         const k = b[sw.key]
         /* Research ขึ้นตั้งแต่ island งอกเสร็จบนฟอง (ก่อนเครื่องมา) ค้างยาวจนจบบท study */
-        const inK = sw.key === 'study' ? smooth((b.sv2 - (ISLAND.grow[0] + ISLAND.grow[1] - 0.05)) / 0.3) : smooth(k / 0.16)
-        const outK = smooth((k - 0.86) / 0.14)
+        /* Design ขึ้นหลัง slow motion ของ empathy (EMP_HOLD) จบ — ค้างตลอดช่วงยืด DESIGN_LEN แล้วจางก่อนบท Code นิดเดียว */
+        const inK =
+          sw.key === 'study'
+            ? smooth((b.sv2 - (ISLAND.grow[0] + ISLAND.grow[1] - 0.05)) / 0.3)
+            : sw.key === 'design'
+              ? smooth((b.sv2 - EMP_HOLD.b) / 0.012)
+              : smooth(k / 0.16)
+        const outK = sw.key === 'design' ? smooth((b.sv2 - (BEAT.code[0] - 0.01)) / 0.01) : smooth((k - 0.86) / 0.14)
         /* Code ออกแบบสลายเป็น ASCII: ตัวทึบ/เส้นขอบจางเร็วตอนเริ่มสลาย อักขระรับช่วงต่อ (ดู dissolve ด้านล่าง) */
         const dis = sw.key === 'code' ? clamp01((k - DIS_FROM) / DIS_LEN) : 0
         /*
@@ -1007,8 +1067,12 @@ export function WorkStory() {
         /* เรื่อง rolodex: คำ Code (ตัวทึบ/เส้นขอบ) จางไปกับผงสลายตอนจอเป็นหน้าโฮม */
         const keep = sw.key === 'code' ? 1 - foR : 1
 
-        const v = on ? inK * (1 - fade) * keep : 0
-        const vl = on ? inK * (1 - lineFade) * keep : 0
+        /* ช่วงคั่น empathy: กล้อง close-up เข้าเกาะ — คำ Research ถอยจาง (กลับมาตอนกล้องคลาย) */
+        /* Design: คำใหญ่ของบทไม่ขึ้น — หัวข้อของช่วง empathy ("Design" → "Design for impact") เป็นคำของบทนี้แทน */
+        /* บทแรก (Design) กับบท Design: คำ DOM ไม่ขึ้น — คำ 3D (empHead) เป็นคำของสองบทนี้ทั้งช่วง */
+        const emp = sw.key === 'study' || sw.key === 'design' ? 0 : 1
+        const v = on ? inK * (1 - fade) * keep * emp : 0
+        const vl = on ? inK * (1 - lineFade) * keep * emp : 0
         el.style.visibility = v > 0.002 ? 'visible' : 'hidden'
         ln.style.visibility = vl > 0.002 ? 'visible' : 'hidden'
         /* ตั้งตำแหน่งเสมอแม้ซ่อน — แคนวาสสลายของ Code วัดกล่องคำนี้ (ถ้าข้าม ตอนเปิดหน้ากลางบทกล่องค้างผิดที่) */
@@ -1035,6 +1099,102 @@ export function WorkStory() {
        * ── คำพื้นหลัง My Works: ขึ้นตอนเล่มงานเริ่มคลี่ (ลอยขึ้น + เบลอหาย แบบคำบทอื่น) ค้างระหว่างคลี่/ซูม
        *    ออกตอนเล่มระเบิด (ขยายนิด + จาง) — ช่วงเดียวกับ worksPost ใน BenchScreen
        */
+      /* ── ช่วงคั่น empathy (EMPATHY): ขึ้นหลังกล้องเริ่ม close-up ค้างให้อ่าน ลงก่อนกล้องคลาย — จอนอนอยู่ขวา (เครื่องเลื่อนซ้าย) จอตั้งอยู่บน ── */
+      /**
+       * จัดวาง (Joe "headline วางยังไม่เลิศ"): punchline ใหญ่บรรทัดเดียวกลางบน — ขึ้นที่เดิมของคำ Research ที่ถอยไป (ลอยขึ้น + เบลอหาย แบบคำใหญ่)
+       * เนื้อความเป็นก้อนเล็กแยก ขวาล่างข้างเครื่องที่ close-up อยู่ซ้าย · จอตั้ง: หัวข้อบน เนื้อความใต้หัวข้อ
+       */
+      const eh = empHold(b.sv2)
+      const eTall = isTall(vw, vh)
+      /**
+       * หัวข้อใหญ่ซ้ายบน (Joe เลือก "หัวข้อใหญ่ซ้ายบน + เนื้อความใต้ปลายหัวข้อ"): ขึ้นช่วงต้น slow motion เป็น "Design"
+       * ค้างต่อถึงบท Design จริง (หลัง EMP_HOLD.b) แล้ว " for impact" ไหลต่อท้าย · จางออกก่อนบท Code นิดเดียว
+       */
+      /**
+       * หัวข้อ 3D (ดู EMP_FONT): คำ "Design" ตัวเดียวเล่นทั้งช่วง —
+       *   ก่อน slow motion = คำใหญ่ของบท (กลางจอ ที่ 28% ของความสูง ลอยขึ้น + เบลอหายตอนเข้า แบบคำใหญ่เดิม)
+       *   slow motion = ย่อ + เลื่อนขึ้นเป็นหัวข้อกลางบน · "for impact" กระแทกต่อท้ายพร้อมระลอกน้ำ แล้ว Design เลื่อนซ้ายให้ทั้งประโยคอยู่กลาง
+       *   จางก่อนบท Code นิดเดียว
+       */
+      const eHead = empHead.current
+      const eTail = empTail.current
+      let headBottom = vh * 0.2
+      let headCenterLeft = vw * 0.06
+      const studyIn = smooth((b.sv2 - (ISLAND.grow[0] + ISLAND.grow[1] - 0.05)) / 0.3)
+      if (eHead && eTail) {
+        const hout = smooth((b.sv2 - (BEAT.code[0] - 0.01)) / 0.01)
+        const hv = live ? studyIn * (1 - hout) : 0
+        eHead.style.visibility = hv > 0.002 ? 'visible' : 'hidden'
+        const dW = eHead.offsetWidth
+        const dH = eHead.offsetHeight
+        const tW = eTail.offsetWidth
+        const tH = eTail.offsetHeight
+        const sh = empHeadFs(vw) / empBig(vw)
+        const gap = empHeadFs(vw) * 0.26
+        const fullW = dW * sh + gap + tW
+        headCenterLeft = (vw - fullW) / 2
+        const headTop = vh * (eTall ? 0.06 : 0.09)
+        /* "for impact" ขึ้นพร้อมระลอกน้ำรอบแรก (RIPPLE_SV2) — ท่าโผล่ทีละตัวของหัวเรื่อง 3D (show) · ระยะเลื่อนคุมแค่การเปิดที่ */
+        const ik = clamp01((b.sv2 - RIPPLE_SV2) / 0.05)
+        const reveal = smooth(ik / 0.35)
+        const hit = live && b.sv2 >= RIPPLE_SV2
+        if (hit !== impactRef.current) {
+          impactRef.current = hit
+          setImpactOn(hit)
+        }
+        /* ท่าคำใหญ่ (ก่อน slow motion) → ท่าหัวข้อ (กลางบน · Design ชดเชยให้ส่วนที่โผล่แล้วอยู่กลาง) */
+        const m = inOut(clamp01((eh - 0.02) / 0.24))
+        /* หันตรงตอนเป็นคำใหญ่ → เงยตามท่าย่อขึ้นเป็นหัวข้อ */
+        const lean = ((EMP_LEAN * Math.PI) / 180) * m
+        if (Math.abs(lean - empLean.x) > 1e-4) {
+          empLean.x = lean
+          kickHeadlines()
+        }
+        const bigL = vw / 2 - dW / 2
+        const bigT = vh * 0.28 - dH / 2 + (1 - studyIn) * vh * 0.06
+        const hdL = headCenterLeft + (1 - reveal) * (gap + tW) / 2
+        const L = lerp(bigL, hdL, m)
+        const T = lerp(bigT, headTop, m)
+        const S = lerp(1, sh, m)
+        if (hv > 0.002) {
+          eHead.style.opacity = hv.toFixed(3)
+          eHead.style.transform = `translate3d(${L.toFixed(1)}px, ${T.toFixed(1)}px, 0) scale(${S.toFixed(4)})`
+          const blur = Math.max((1 - studyIn) * 14, hout * 10)
+          eHead.style.filter = blur > 0.05 ? `blur(${blur.toFixed(1)}px)` : ''
+        }
+        eTail.style.visibility = hv > 0.002 && hit ? 'visible' : 'hidden'
+        if (hv > 0.002 && hit) {
+          const tL = L + dW * S + gap * m
+          const tT = T + dH * S - tH
+          eTail.style.opacity = hv.toFixed(3)
+          eTail.style.transform = `translate3d(${tL.toFixed(1)}px, ${tT.toFixed(1)}px, 0)`
+          eTail.style.filter = hout > 0.005 ? `blur(${(hout * 10).toFixed(1)}px)` : ''
+        }
+        headBottom = headTop + dH * sh
+      }
+      const ed = empDesc.current
+      if (ed) {
+        const ev = live ? smooth((eh - 0.34) / 0.1) * (1 - smooth((eh - 0.82) / 0.1)) : 0
+        ed.style.visibility = ev > 0.002 ? 'visible' : 'hidden'
+        if (ev > 0.002) {
+          const tall = eTall
+          ed.style.opacity = ev.toFixed(3)
+          /* คอลัมน์ซ้ายใต้หัวข้อ ชิดแนวซ้ายของหัวข้อตอนเต็ม (เครื่องอยู่ครึ่งขวา) · จอตั้ง: ใต้หัวข้อเต็มกว้าง */
+          const bw = tall ? Math.min(vw * 0.86, 520) : Math.min(vw * 0.34, 540)
+          ed.style.width = `${bw.toFixed(1)}px`
+          ed.style.left = `${(tall ? vw * 0.07 : Math.max(vw * 0.05, headCenterLeft)).toFixed(1)}px`
+          ed.style.top = `${(headBottom + vh * (tall ? 0.02 : 0.035)).toFixed(1)}px`
+          ed.style.textAlign = 'left'
+          ed.style.transform = `translate3d(0, ${((1 - ev) * 3).toFixed(2)}vh, 0)`
+          ed.style.filter = ev < 0.995 ? `blur(${((1 - ev) * 10).toFixed(1)}px)` : ''
+          /* read progress: คำสว่างทีละคำตามระยะเลื่อน (ยังไม่ถึง = จาง) */
+          const n = EMPATHY_WORDS.length
+          const rp = clamp01((eh - EMP_READ[0]) / EMP_READ[1]) * (n + 2)
+          empWords.current.forEach((w, i) => {
+            if (w) w.style.opacity = (0.22 + 0.78 * smooth(rp - i)).toFixed(3)
+          })
+        }
+      }
       /* ── ป้ายขั้นตอนใต้หัวเรื่อง: เผยจากล่างขึ้นบนพร้อมเครื่องตั้งตรง · ขั้นที่กำลังทำติดไฟ ── */
       const st = steps.current
       if (st) {
@@ -1197,6 +1357,51 @@ export function WorkStory() {
             </div>
           )
         })}
+        {/* ช่วงคั่น empathy หลังบท Research (EMPATHY) — ตำแหน่ง/ความชัดตั้งในลูปเลื่อน */}
+        {/**
+         * หัวข้อ 3D (EMP_FONT) — กล่องวางที่มุมซ้ายบนแล้วเลื่อน/ย่อด้วย transform ทุกเฟรม · ตัวอักษร DOM ข้างในเป็นแค่ตัววัดกรอบ (ซ่อน)
+         * mount ตั้งแต่โหลดหน้า (active ตลอด) — ปั้นตัวอักษรเสร็จใต้ม่านด่านโหลด (Final2026Gate รอ headlineReady ของทุกบล็อก)
+         * ห้าม mount ตอนเลื่อนใกล้ถึง: Joe เจอคำ Design ยังปั้นไม่เสร็จตอนเลื่อนมาถึง — ทุกอย่างต้องพร้อมตั้งแต่ loading ก่อน hero
+         */}
+        <div
+          ref={empHead}
+          className="pointer-events-none absolute top-0 left-0 z-[2] origin-top-left will-change-[transform,opacity,filter]"
+          style={{ visibility: 'hidden', fontFamily: EMP_FONT }}
+          aria-label={`${EMPATHY.head} ${EMPATHY.tail}`}
+        >
+          <Headline3DField active offsetSize magnet={false} rotDeg={EMP_ROT} look={EMP_LOOK} lights="dusk" pad={EMP_PAD} parallax={EMP_PAR} lean={empLean}>
+            <Headline3D text={EMPATHY.head} className="m-0 text-[clamp(110px,23vw,420px)] leading-none tracking-[var(--v3-track)] whitespace-nowrap" />
+          </Headline3DField>
+        </div>
+        <div
+          ref={empTail}
+          className="pointer-events-none absolute top-0 left-0 z-[2] origin-[0%_80%] will-change-[transform,opacity,filter]"
+          style={{ visibility: 'hidden', fontFamily: EMP_FONT }}
+          aria-hidden
+        >
+          <Headline3DField active offsetSize magnet={false} rotDeg={EMP_ROT} look={EMP_LOOK} lights="dusk" pad={EMP_PAD} parallax={EMP_PAR} lean={empLean} show={impactOn}>
+            <Headline3D text={EMPATHY.tail} className="m-0 text-[clamp(44px,7vw,140px)] leading-none tracking-[var(--v3-track)] whitespace-nowrap" />
+          </Headline3DField>
+        </div>
+        <div
+          ref={empDesc}
+          className="pointer-events-none absolute z-[2] text-white will-change-[transform,opacity,filter]"
+          style={{ visibility: 'hidden', fontFamily: STORY_FONT, textShadow: '0 2px 18px rgba(10,30,80,0.4)' }}
+        >
+          <p className="m-0 text-[clamp(17px,1.45vw,26px)] leading-relaxed">
+            {EMPATHY_WORDS.map((w, i) => (
+              <span
+                key={i}
+                ref={(el) => {
+                  empWords.current[i] = el
+                }}
+                style={{ opacity: 0.22 }}
+              >
+                {w}{' '}
+              </span>
+            ))}
+          </p>
+        </div>
         <div ref={bigSolid} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         <div ref={wordsClip} className="absolute inset-0">
         {SKILL_WORDS.map((sw, i) =>

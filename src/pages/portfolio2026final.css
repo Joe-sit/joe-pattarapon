@@ -122,6 +122,11 @@
   /* เหนือชั้นฉากเรื่องเต็มจอ (WorkStory/BubbleTraveler z 51–55) — ไม่งั้นราวจางใต้เมฆ */
   z-index: 56;
 }
+/* ราวฝั่งขวา (หน้า /2026-final — Joe 2026-12-12) */
+.v3 .anchor-nav--right {
+  left: auto;
+  right: 24px;
+}
 
 /**
  * เคอร์เซอร์โหมดคอมเมนต์ — ลูกโป่งคำพูดแบบเดียวกับเครื่องมือคอมเมนต์ของ Figma
@@ -862,8 +867,8 @@
   pointer-events: none;
 }
 .v3-nav[data-phase='in'] .v3-nav-enter {
-  animation: v3-nav-enter 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-delay: calc((var(--d, 1) - 1) * 90ms);
+  animation: v3-nav-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc((var(--d, 1) - 1) * 50ms);
 }
 @keyframes v3-nav-enter {
   from {

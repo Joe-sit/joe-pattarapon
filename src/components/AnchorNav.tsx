@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useT } from '@/i18n/store'
 import type { TranslationKey } from '@/i18n/dict'
+import { lenisBox } from '@/lib/lenisBox'
+import { snapEase } from '@/components/SectionSnap'
 
 /** จุดหมายหนึ่งจุดบนราว — id คือ element ที่จะเลื่อนไปหา */
 export type AnchorSection = { id: string; label: string; color?: string }
@@ -71,8 +73,19 @@ function computeRailState(sections: AnchorSection[]): RailState {
   return at(trigger < tops[0] ? 0 : sections.length - 1)
 }
 
+/** เลื่อนผ่าน Lenis ถ้ามี — scrollIntoView ของเบราว์เซอร์ถูก Lenis ดึงกลับในเฟรมถัดไป */
 function scrollToSection(id: string) {
-  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  const el = document.getElementById(id)
+  if (!el) return
+  const l = lenisBox.l
+  if (l) {
+    lenisBox.jumping = true
+    l.start()
+    l.scrollTo(el, { duration: 1.6, easing: snapEase, force: true, onComplete: () => (lenisBox.jumping = false) })
+    /* กันค้าง: ถ้า onComplete ไม่มา (ถูกขัดด้วยการเลื่อนอื่น) ปลดเอง */
+    window.setTimeout(() => (lenisBox.jumping = false), 2200)
+  }
+  else el.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 /**
@@ -83,9 +96,12 @@ function scrollToSection(id: string) {
 export function AnchorNav({
   sections,
   className,
+  side = 'left',
 }: {
   sections?: AnchorSection[]
   className?: string
+  /** ฝั่งของราว — ขวา = ป้ายชื่อโผล่ทางซ้ายของจุด (ไม่ล้นจอ) */
+  side?: 'left' | 'right'
 } = {}) {
   const t = useT()
   const [active, setActive] = useState(0)
@@ -128,7 +144,7 @@ export function AnchorNav({
 
   return (
     <div
-      className={`anchor-nav fixed top-1/2 left-16 z-40 w-7 -translate-y-1/2 rounded-[100px] bg-panel p-2 shadow-rail transition-opacity duration-300 max-lg:hidden${
+      className={`anchor-nav fixed top-1/2 left-16 z-40 w-7 -translate-y-1/2 rounded-[100px] bg-panel p-2 shadow-rail transition-opacity duration-300 max-lg:hidden${side === 'right' ? ' anchor-nav--right' : ''}${
         className ? ` ${className}` : ''
       }`}
     >
@@ -144,7 +160,7 @@ export function AnchorNav({
           >
             <span className="block size-3 rounded-full bg-[#dcdde2]" />
             <span
-              className={`pointer-events-none absolute top-1/2 left-[calc(100%+10px)] -translate-y-1/2 text-xs font-medium whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
+              className={`pointer-events-none absolute top-1/2 ${side === 'right' ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'} -translate-y-1/2 text-xs font-medium whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100 ${
                 active === i ? 'text-brand-orange' : 'text-ink'
               }`}
             >

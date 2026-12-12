@@ -884,17 +884,41 @@ const RES = new THREE.Vector2()
  * รอยเมาส์บนฟ้าพิกเซล = ก้อน blob ช่องพิกเซลหยาบ (ref Joe 2026-12-05: interaction ที่ sky bg แบบ 1 + 2
  * แล้ว "cursor blob ตามเมาส์ยังไม่เลิศ" — ของเดิมเป็นเม็ด dither จาง ๆ อ่านเป็นคราบ ไม่เป็นก้อน)
  *
- * สนามค่าบนตารางหยาบ (ช่องละ WAKE_CELL px CSS) อยู่บน CPU: ทุกเฟรมจางลง แล้วประทับวงนุ่มตามเส้นทางเมาส์
- * เป็นช่วง ๆ จากตำแหน่งก่อนหน้า (เมาส์เร็วก็ไม่ขาดเป็นจุด) · วงโตตามความเร็ว นิ่งแล้วเหลือก้อนเล็กใต้เมาส์
+ * สนามค่าบนตารางหยาบ (ช่องละ WAKE_CELL px CSS) อยู่บน CPU: ประทับวงนุ่มตามเส้นทางเมาส์เป็นช่วง ๆ จากตำแหน่งก่อนหน้า
+ * (เมาส์เร็วก็ไม่ขาดเป็นจุด) · วงโตตามความเร็ว · ตั้งแต่ 2026-12-10 ตารางเป็นของไหล — ควันพุ่ง ลอย ม้วน (ดู SMOKE)
  * เชดเดอร์ตัดค่าเป็นสามขั้น วงที่ซ้อนกันจึงหลอมเป็นก้อนเดียวขอบขั้นบันได · แต่ละช่องมีขอบไฟ (ช่องว่าง
  * หนึ่งช่องฟ้า) แบบจุด LED · อายุกับขอบของแต่ละช่องสุ่มต่างกัน ปลายรอยจึงแตกเป็นเม็ดแล้วหาย ไม่จางพร้อมกันทั้งก้อน
  */
 const WAKE_CELL = 12
 const WAKE_LIFE = 0.9
 
+/**
+ * ควัน (Joe 2026-12-10 "คลื่นยังดูไม่มีชีวิต ไม่มีน้ำหนัก อยากให้เหมือนควันกว่านี้ dynamic กว่านี้")
+ * เดิมรอยเป็นแค่วงที่ประทับแล้วจางอยู่กับที่ — ตอนนี้ตารางเดียวกันเป็นของไหล (stable fluids บน CPU):
+ * เมาส์ใส่ทั้งควันและแรงผลัก → ควันพุ่งต่อตามโมเมนตัม · ลอยขึ้น (แรงลอยตัว) · ม้วนเป็นวง (vorticity + แรงปั่นอ่อน ๆ)
+ * แล้วแตกตัวจางหาย · ความเร็วหน่วยเป็นช่องต่อวินาที (y ลง)
+ */
+const SMOKE = {
+  /** แรงผลักที่เมาส์ส่งให้ควัน (สัดส่วนความเร็วเมาส์) · เพดานความเร็วที่ใส่ (ช่อง/วินาที) */
+  push: 0.55,
+  maxV: 60,
+  /** ลอยขึ้นต่อความหนาแน่น (ช่อง/วินาที²) */
+  buoy: 7,
+  /** ม้วนตัว (vorticity confinement) · แรงปั่นสุ่มที่ไหลตามเวลา */
+  vort: 3.2,
+  swirl: 9,
+  /** โมเมนตัมหายต่อวินาที (น้อย = มีน้ำหนัก พุ่งต่อนาน) · ควันจางต่อวินาที */
+  drag: 0.6,
+  fade: 0.42,
+  /** ความร้อนหายต่อวินาที (มากกว่า fade = แกนขาวสั้น ควันเก่าเป็นฟ้า) */
+  cool: 2.4,
+  /** รอบแก้ความดัน (มากขึ้น = ม้วนกลมขึ้น แพงขึ้น) */
+  iters: 14,
+}
+
 /** สนามรอยเมาส์ (ดู WAKE_CELL) — ส่งขึ้นการ์ดจอเป็นเท็กซ์เจอร์ R8 ขนาดเท่าตาราง (หลักร้อยช่องต่อด้าน) */
 function makeWake() {
-  const s = { w: 0, h: 0, f: null, r: null, n: null, px: null, tex: null, lx: 0, ly: 0, has: false, spd: 0, live: false }
+  const s = { w: 0, h: 0, f: null, r: null, n: null, px: null, tex: null, lx: 0, ly: 0, has: false, spd: 0, live: false, t: 0, u: null, v: null, f0: null, u0: null, v0: null, p: null, dv: null, cw: null, T: null, T0: null }
   const size = (cw, ch) => {
     const w = Math.max(1, Math.ceil(cw / WAKE_CELL))
     const h = Math.max(1, Math.ceil(ch / WAKE_CELL))
@@ -902,6 +926,7 @@ function makeWake() {
     s.w = w
     s.h = h
     s.f = new Float32Array(w * h)
+    for (const k of ['u', 'v', 'f0', 'u0', 'v0', 'p', 'dv', 'cw', 'T', 'T0']) s[k] = new Float32Array(w * h)
     /* ต่อช่อง: อัตราจาง (อายุ 0.6–1.4 เท่า) · ขอบเหลื่อม (±) — สุ่มครั้งเดียว ลายแตกของรอยจึงนิ่ง ไม่กะพริบ */
     s.r = new Float32Array(w * h)
     s.n = new Float32Array(w * h)
@@ -909,14 +934,17 @@ function makeWake() {
       s.r[i] = 1 / (WAKE_LIFE * (0.6 + 0.8 * Math.random()))
       s.n[i] = Math.random() - 0.5
     }
-    s.px = new Uint8Array(w * h)
+    /* สองช่องต่อช่องตาราง: R = ความหนาแน่นควัน · G = ความร้อน (ใหม่ = ร้อน = แกนขาว · เย็นลง = ฟ้า) */
+    s.px = new Uint8Array(w * h * 2)
     s.tex?.dispose()
-    s.tex = new THREE.DataTexture(s.px, w, h, THREE.RedFormat, THREE.UnsignedByteType)
+    s.tex = new THREE.DataTexture(s.px, w, h, THREE.RGFormat, THREE.UnsignedByteType)
+    s.tex.unpackAlignment = 1
     s.tex.magFilter = THREE.NearestFilter
     s.tex.minFilter = THREE.NearestFilter
     s.tex.needsUpdate = true
   }
-  const stamp = (x, y, R, a) => {
+  /** ใส่ควันวงนุ่มที่ (x, y) px + ดันความเร็วของช่องเข้าหาความเร็วเมาส์ (vx, vy ช่อง/วินาที) */
+  const stamp = (x, y, R, a, vx, vy) => {
     const c = WAKE_CELL
     const i0 = Math.max(0, Math.floor((x - R) / c))
     const i1 = Math.min(s.w - 1, Math.floor((x + R) / c))
@@ -931,15 +959,123 @@ function makeWake() {
         const k = j * s.w + i
         const v = Math.min(1, 1 - d2 + s.n[k] * 0.35) * a
         if (v > s.f[k]) s.f[k] = v
+        /* ควันใหม่ร้อน: แกนกลางวงร้อนสุด (โค้งชันกว่าความหนาแน่น — ขอบเย็นตั้งแต่เกิด) */
+        const hot = Math.min(1, Math.max(0, 1 - d2 * 1.4) * (0.5 + 0.5 * a))
+        if (hot > s.T[k]) s.T[k] = hot
+        const g = Math.max(0, 1 - d2) * 0.6
+        s.u[k] += (vx - s.u[k]) * g
+        s.v[k] += (vy - s.v[k]) * g
       }
     }
   }
-  /** x = null: เมาส์ไม่อยู่ในหน้าต่าง (ไม่ประทับ รอยเดิมจางต่อ) · พิกัดเป็น px CSS จากมุมซ้ายบนของแคนวาส */
+  /** สุ่มแบบ bilinear (ช่อง) — ขอบตาราง clamp */
+  const sample = (src, x, y) => {
+    const w = s.w
+    const h = s.h
+    x = Math.min(w - 1.001, Math.max(0, x))
+    y = Math.min(h - 1.001, Math.max(0, y))
+    const i = x | 0
+    const j = y | 0
+    const fx = x - i
+    const fy = y - j
+    const k = j * w + i
+    return (src[k] * (1 - fx) + src[k + 1] * fx) * (1 - fy) + (src[k + w] * (1 - fx) + src[k + w + 1] * fx) * fy
+  }
+  /** ย้ายค่าตามสนามความเร็ว (ย้อนรอยแบบ semi-Lagrangian — เสถียรทุก dt) */
+  const advect = (dst, src, U, V, dt) => {
+    const w = s.w
+    for (let j = 0; j < s.h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i
+      dst[k] = sample(src, i - dt * U[k], j - dt * V[k])
+    }
+  }
+  /** ทำให้สนามความเร็วไม่บีบอัด (แก้ความดัน Gauss–Seidel) — ตัวนี้ทำให้ควันม้วนเป็นวง ไม่ใช่แค่ไหลเป็นเส้น */
+  const project = () => {
+    const { w, h, u, v, p, dv } = s
+    for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+      const k = j * w + i
+      dv[k] = -0.5 * (u[k + 1] - u[k - 1] + v[k + w] - v[k - w])
+      p[k] = 0
+    }
+    for (let it = 0; it < SMOKE.iters; it++) {
+      for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+        const k = j * w + i
+        p[k] = (dv[k] + p[k - 1] + p[k + 1] + p[k - w] + p[k + w]) * 0.25
+      }
+    }
+    for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+      const k = j * w + i
+      u[k] -= 0.5 * (p[k + 1] - p[k - 1])
+      v[k] -= 0.5 * (p[k + w] - p[k - w])
+    }
+    /* ขอบจอเป็นผนัง: ควันชนขอบแล้วแผ่ออกข้าง ไม่หลุดหาย */
+    for (let i = 0; i < w; i++) {
+      v[i] = 0
+      v[(h - 1) * w + i] = 0
+    }
+    for (let j = 0; j < h; j++) {
+      u[j * w] = 0
+      u[j * w + w - 1] = 0
+    }
+  }
+  const sim = (dt) => {
+    const { w, h, f, u, v, f0, u0, v0, cw: curl, n } = s
+    const tt = s.t
+    /* แรง: ลอยขึ้นตามความหนาแน่น + แรงปั่นอ่อน ๆ ที่ไหลตามเวลา (ควันไม่ขึ้นตรงเป็นเส้น) */
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = j * w + i
+      const d = f[k]
+      if (d <= 0.002) continue
+      v[k] -= SMOKE.buoy * d * dt
+      const a = Math.sin(i * 0.37 + tt * 1.7) * 2.1 + Math.cos(j * 0.41 - tt * 1.3) * 2.1 + n[k] * 3
+      u[k] += Math.cos(a) * SMOKE.swirl * d * dt
+      v[k] += Math.sin(a) * SMOKE.swirl * d * dt
+    }
+    /* vorticity confinement: ขยายวงหมุนที่มีอยู่ — กลับมาเป็นม้วนควันแทนที่จะเบลอหายในตาราง */
+    for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) {
+      const k = j * w + i
+      curl[k] = 0.5 * (v[k + 1] - v[k - 1] - (u[k + w] - u[k - w]))
+    }
+    for (let j = 2; j < h - 2; j++) for (let i = 2; i < w - 2; i++) {
+      const k = j * w + i
+      const nx = 0.5 * (Math.abs(curl[k + 1]) - Math.abs(curl[k - 1]))
+      const ny = 0.5 * (Math.abs(curl[k + w]) - Math.abs(curl[k - w]))
+      const l = Math.hypot(nx, ny) + 1e-5
+      u[k] += SMOKE.vort * (ny / l) * curl[k] * dt
+      v[k] -= SMOKE.vort * (nx / l) * curl[k] * dt
+    }
+    const kd = Math.exp(-SMOKE.drag * dt)
+    for (let k = 0; k < f.length; k++) {
+      u[k] *= kd
+      v[k] *= kd
+    }
+    project()
+    u0.set(u)
+    v0.set(v)
+    advect(u, u0, u0, v0, dt)
+    advect(v, v0, u0, v0, dt)
+    project()
+    f0.set(f)
+    advect(f, f0, u, v, dt)
+    s.T0.set(s.T)
+    advect(s.T, s.T0, u, v, dt)
+    /* เย็นลงเร็วกว่าควันจาง — ควันที่ลอยไปไกลเหลือแต่สีฟ้า แกนขาวอยู่ที่ควันใหม่ */
+    const kc = Math.exp(-SMOKE.cool * dt)
+    for (let k = 0; k < f.length; k++) s.T[k] *= kc
+    /* จาง: อายุต่อช่องสุ่ม (ดู s.r) ปลายควันจึงแตกเป็นเศษ ไม่จางพร้อมกันทั้งก้อน */
+    for (let k = 0; k < f.length; k++) {
+      if (f[k] <= 0) continue
+      f[k] = Math.max(0, f[k] * Math.exp(-SMOKE.fade * dt * s.r[k] * WAKE_LIFE) - dt * 0.012)
+    }
+  }
+  /** x = null: เมาส์ไม่อยู่ในหน้าต่าง (ไม่ใส่ควันเพิ่ม ควันเดิมลอยต่อ) · พิกัดเป็น px CSS จากมุมซ้ายบนของแคนวาส */
   s.step = (cw, ch, x, y, R0, dt) => {
     size(cw, ch)
     if (!s.live && x === null) return
+    dt = Math.min(dt, 1 / 30)
+    if (dt <= 0) return
+    s.t += dt
     const f = s.f
-    for (let k = 0; k < f.length; k++) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt * s.r[k])
     if (x !== null) {
       if (!s.has) {
         s.lx = x
@@ -952,15 +1088,21 @@ function makeWake() {
       /* ความเข้มตามความเร็ว (Joe 2026-12-05: blob ต้องเข้มตาม mouse speed ไม่ใช่สีเดียวตลอด) — ช้า = แค่ขอบจาง ๆ ขั้นแรก
        * เร็วปานกลาง = ถึงเนื้อ · เร็วมาก = ถึงแกนขาว · ใช้ค่าความเร็วดิบของเฟรมนี้ผสมค่ากรอง ให้สะบัดแรงติดทันที */
       const A = Math.min(1, 0.28 + 0.72 * Math.max(s.spd, Math.min(1, len / Math.max(dt, 1e-3) / 2200)))
-      const n = Math.max(1, Math.ceil(len / (WAKE_CELL * 0.5)))
-      for (let k = 1; k <= n; k++) stamp(s.lx + ((x - s.lx) * k) / n, s.ly + ((y - s.ly) * k) / n, R, A)
+      /* ความเร็วเมาส์ (ช่อง/วินาที) → แรงผลักที่ใส่ให้ควัน */
+      const mx = Math.max(-SMOKE.maxV, Math.min(SMOKE.maxV, ((x - s.lx) / dt / WAKE_CELL) * SMOKE.push))
+      const my = Math.max(-SMOKE.maxV, Math.min(SMOKE.maxV, ((y - s.ly) / dt / WAKE_CELL) * SMOKE.push))
+      /* เมาส์นิ่ง = ไม่ปล่อยควันเพิ่ม (ไม่งั้นควันพวยขึ้นจากเคอร์เซอร์ตลอดเหมือนธูป) */
+      const n = len > 0.5 ? Math.max(1, Math.ceil(len / (WAKE_CELL * 0.5))) : 0
+      for (let k = 1; k <= n; k++) stamp(s.lx + ((x - s.lx) * k) / n, s.ly + ((y - s.ly) * k) / n, R, A, mx, my)
       s.lx = x
       s.ly = y
     } else s.has = false
+    sim(dt)
     let any = false
     for (let k = 0; k < f.length; k++) {
-      s.px[k] = f[k] * 255
-      if (f[k] > 0) any = true
+      s.px[k * 2] = Math.min(1, f[k]) * 255
+      s.px[k * 2 + 1] = Math.min(1, s.T[k]) * 255
+      if (f[k] > 0.004) any = true
     }
     s.tex.needsUpdate = true
     s.live = any || x !== null
@@ -1285,13 +1427,24 @@ function Backdrop({ clay, clip = false, vec = false }) {
                */
               vec2 cc = (cell + 0.5) * uPxCss;
               vec2 tc = floor(cc / ${WAKE_CELL}.0);
-              float wk = texture2D(uTrailTex, (tc + 0.5) / uTrailN).r * uWake * uCloudIn;
+              vec2 tr = texture2D(uTrailTex, (tc + 0.5) / uTrailN).rg;
+              float wk = tr.r * uWake * uCloudIn;
+              float heat = tr.g;
               vec2 fp = cc - tc * ${WAKE_CELL}.0;
               float led = step(fp.x, ${WAKE_CELL}.0 - uPxCss) * step(fp.y, ${WAKE_CELL}.0 - uPxCss);
-              float lv = step(0.16, wk) * 0.4 + step(0.5, wk) * 0.32 + step(0.82, wk) * 0.28;
-              /* ขั้นสูงขึ้น (เมาส์เร็ว) = สว่างขึ้นและขาวขึ้น ขั้นต่ำ (ช้า) = ฟ้าอ่อนจาง ๆ */
-              vec3 wc = mix(vec3(0.62, 0.80, 1.0), vec3(1.0), step(0.82, wk) * 0.7 + step(0.5, wk) * 0.3);
-              vs += wc * lv * mix(0.45, 1.0, led) * 0.24;
+              /**
+               * ไล่สีควัน (Joe 2026-12-10 "อยากให้การไล่สีเลิศกว่านี้ ตอนนี้เห็นสีขาวที่เป็น inner น้อยมาก")
+               * ห้าขั้นตามความหนาแน่น (ยังเป็นขั้นบันไดพิกเซล): ขอบฟ้าอ่อนบาง → เนื้อ → แกนขาวทึบ
+               * สีตามความร้อน: ควันใหม่ร้อน = ขาว · เย็นลง = ฟ้าอ่อน → ฟ้าใส · ผสมแบบทึบ (mix) ไม่ใช่บวก แกนจึงขาวได้เต็ม
+               */
+              float q = step(0.07, wk) + step(0.2, wk) + step(0.36, wk) + step(0.54, wk) + step(0.72, wk);
+              float qn = q / 5.0;
+              float hq = floor(clamp(heat * 0.95 + qn * 0.2, 0.0, 1.0) * 4.0 + 0.5) / 4.0;
+              vec3 cool = vec3(0.50, 0.74, 1.0);
+              vec3 pale = vec3(0.80, 0.91, 1.0);
+              vec3 wc = hq < 0.5 ? mix(cool, pale, hq * 2.0) : mix(pale, vec3(1.0), hq * 2.0 - 1.0);
+              float al = qn * qn * 0.4 + qn * 0.35;
+              vs = mix(vs, wc, clamp(al, 0.0, 1.0) * mix(0.55, 1.0, led));
               vs = pow(clamp(vs, 0.0, 1.0), vec3(2.2));
               /**
                * ดาววิบวับ: หนึ่งดวงต่อกล่อง 9×9 ช่อง (สุ่มว่ามีไหม + ตำแหน่งในกล่อง) — ช่องเดียว

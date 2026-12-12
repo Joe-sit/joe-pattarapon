@@ -64,6 +64,11 @@ const fieldRect = { left: 0, top: 0 }
  * ถ้าไม่สั่งวาด ตัวอักษรจะไม่ขยับจนกว่าจะมีเหตุอื่นทำให้วาด
  */
 let kickHeadline: (() => void) | null = null
+/** ตัวสั่งวาดของทุกแคนวาสหัวเรื่อง 3D ในหน้า — คนข้างนอกที่เปลี่ยนค่าที่ตัวอักษรอ่าน (lean) เรียก kickHeadlines() */
+const kicks = new Set<() => void>()
+export function kickHeadlines() {
+  kicks.forEach((k) => k())
+}
 
 /**
  * ยิงตำแหน่ง "เมาส์" เข้ามาจากข้างนอก — พิกเซลบนจอ
@@ -117,6 +122,10 @@ type Cfg = {
   stag: number
   /** เอียงตัวอักษรทั้งชุด (เรเดียน) — ท่าตั้งต้น แรงแม่เหล็กบวกทับค่านี้ */
   rot: [number, number, number]
+  /** parallax ทั้งบล็อกตามเมาส์ (เรเดียนสูงสุด k · x y = มุมตอนนี้ที่ไล่ตามอยู่) — ไม่มี = ไม่หัน */
+  par?: { k: number; x: number; y: number }
+  /** เงยเพิ่ม (เรเดียน แกน x) ที่คนข้างนอกขยับเองตามเรื่อง — เปลี่ยนแล้วต้องเรียก kickHeadlines() */
+  lean?: { x: number }
   /** ระยะห่างตัวอักษร (em) — ตัวเดียวกับ letter-spacing ของฝั่ง HTML */
   track: number
 }
@@ -135,6 +144,8 @@ type Field = {
    * ที่ขึ้นกับว่าเธรดหลักว่างตอนไหน — ตาจับได้ทันทีว่าตัวอักษร "ทยอยโหลด" มาไม่เท่ากัน
    */
   revealAt: number
+  /** ขอบเผื่อรอบบล็อก (px) — แคนวาสกางเกินบล็อกเท่านี้ · useBox ต้องใช้ค่าเดียวกัน */
+  pad: number
 }
 
 const FieldCtx = createContext<Field | null>(null)
@@ -262,8 +273,8 @@ function Glyph({
     // เอียงตามทิศที่ถูกผลัก ตัวอักษรจึงหันสันข้างให้เห็นความหนา ไม่ใช่เลื่อนแบน ๆ
     // ท่าตั้งต้นจากแผงจูน + การเอียงตามทิศที่ถูกผลัก (สันข้างจะได้หันมารับแสง)
     g.rotation.set(
-      cfg.rot[0] - (1 - k) * APPEAR.tilt + (-c.y / cfg.push) * 0.16,
-      cfg.rot[1] + (c.x / cfg.push) * 0.2,
+      cfg.rot[0] - (1 - k) * APPEAR.tilt + (-c.y / cfg.push) * 0.16 + (cfg.par?.x ?? 0) + (cfg.lean?.x ?? 0),
+      cfg.rot[1] + (c.x / cfg.push) * 0.2 + (cfg.par?.y ?? 0),
       cfg.rot[2],
     )
     onMoving(
@@ -483,9 +494,14 @@ function Line({ box, cfg }: { box: LineBox; cfg: Cfg }) {
   const originY = size.height / 2 - box.top - box.height + s * 0.2
   const lineOrder = field ? charsBefore(field.lines, box) : 0
 
-  useFrame(() => {
-    local.x = (mouse.x - fieldRect.left - box.left) / s
-    local.y = (fieldRect.top + box.top + box.height - mouse.y - s * 0.2) / s
+  /**
+   * กรอบของแคนวาส *ใบนี้* บนจอ (ไม่ใช่ fieldRect ร่วม) — หน้าเดียวมีหัวเรื่อง 3D ได้หลายบล็อก (hero + คำ Design ใน What I do — hero/WorkStory)
+   * fieldRect ตัวกลางถูกบล็อกที่วัดล่าสุดเขียนทับ บล็อกอื่นจะคิดเมาส์ผิดที่ · วัดเฉพาะเฟรมที่วาด (แคนวาสวาดตามคำขอ)
+   */
+  useFrame(({ gl }) => {
+    const r = gl.domElement.getBoundingClientRect()
+    local.x = (mouse.x - r.left - box.left) / s
+    local.y = (r.top + box.top + box.height - mouse.y - s * 0.2) / s
   })
 
   if (!specs) return null
@@ -517,7 +533,8 @@ function Line({ box, cfg }: { box: LineBox; cfg: Cfg }) {
 function useBox(el: HTMLElement | null, text: string, src?: string, glass?: boolean) {
   const field = useContext(FieldCtx)
   const id = useMemo(() => nextId++, [])
-  const pad = useTuner().hlPad
+  const tunerPad = useTuner().hlPad
+  const pad = field?.pad ?? tunerPad
   useEffect(() => {
     if (!el || !field) return undefined
     const read = () => {
@@ -609,7 +626,7 @@ const LIFE_GLYPH = 84
  * ท่าโผล่ = เติมลม: ทีละตัว L · i · F · E ต่อจากตัวอักษรตัวสุดท้ายของหัวเรื่อง — แบนบางตัวเล็ก → ป่องอ้วนเกินนิดแล้วเด้งเข้าที่
  *   inf คุม สูงโดม + ความอ้วน (T ลด) + ขนาดตัว · ขอบนุ่มด้วย alphaToCoverage (MSAA ของแคนวาส)
  */
-const BALLOON_LIFE = true
+const BALLOON_LIFE = false
 /**
  * ทรงตัวอักษรของลูกโป่ง: 'font' = ฟอนต์หัวเรื่อง (Momo Trust Display — มนอ้วนอยู่แล้ว เป่าแล้วเป็น bubble letter แบบ ref)
  * 'svg' = ตัว LIFE พิกเซลในไฟล์เดิม (เป่าแล้วเป็นก้อนเหลี่ยม ๆ) — สีตามตัวเดียวกันทั้งสองแบบ
@@ -2480,22 +2497,55 @@ export function Headline3DField({
   active,
   className = '',
   scale = 1,
+  offsetSize = false,
+  magnet = true,
+  rotDeg,
+  look,
+  lights = 'hero',
+  pad: padProp,
+  parallax = 0,
+  show = true,
+  lean,
   children,
 }: {
   /** ยังอยู่ที่จอแรกอยู่ไหม — พ้นไปแล้วถอดแคนวาสทิ้ง ไม่ต้องแบกบริบท WebGL ไว้ */
   active: boolean
+  /**
+   * วัดขนาดแคนวาสจากผัง (offsetWidth/Height) ไม่ใช่กรอบบนจอ — ใช้เมื่อคนเรียกย่อ/ขยายทั้งบล็อกด้วย CSS transform
+   * (กรอบบนจอโดนสเกลไปด้วย r3f จึงตั้งขนาดฉากผิด ตัวอักษรล้นแคนวาสโดนตัด — hero/WorkStory คำ Design) · hero เดิมไม่เปิด
+   */
+  offsetSize?: boolean
+  /** ตัวอักษรหลบเคอร์เซอร์ (แม่เหล็ก) — ปิดได้ (คำ Design ใน What I do ไม่มี) */
+  magnet?: boolean
+  /** มุมของตัวอักษร (องศา x y z) แทนท่าหัวเรื่อง hero (hlRot*) — เช่นหันตรงแล้วเงยนิด */
+  rotDeg?: readonly [number, number, number]
+  /** ทับค่าทรง/วัสดุของตัวอักษร (ความหนา · ขอบมน · ความสว่างเนื้อ · เรืองในตัว · ความด้าน) — ไม่ใส่ = ค่าหัวเรื่อง hero */
+  look?: Partial<Pick<Cfg, 'depth' | 'bevT' | 'bevS' | 'alb' | 'emis' | 'rough'>>
+  /** ชุดไฟ: hero = ไฟขาวของจอแรก · dusk = ฟ้าเย็นจากบน + ส้มสะท้อนจากล่าง (ฉากฟ้าน้ำเงินไล่ส้มของ What I do) */
+  lights?: 'hero' | 'dusk'
+  /** ขอบเผื่อรอบบล็อก (px) — ตัวใหญ่มาก/มีหางตัวอักษร (g) ต้องเผื่อมากกว่าค่าแผงจูน ไม่งั้นโดนตัดขอบแคนวาส */
+  pad?: number
+  /** หันทั้งบล็อกเบา ๆ ตามเมาส์ (เรเดียนสูงสุด) — 0 = ไม่หัน */
+  parallax?: number
+  /**
+   * ถึงคิวโชว์หรือยัง (นอกจากจังหวะอินโทรของ hero) — false = ปั้นรอไว้แต่ยังไม่ขึ้น · พอเป็น true ตัวอักษรเล่นท่าโผล่ทีละตัว (APPEAR)
+   * กลับเป็น false แล้ว true ใหม่ = เล่นท่าโผล่ซ้ำ
+   */
+  show?: boolean
+  /** มุมเงยเพิ่มที่คนเรียกขยับเอง (ดู Cfg.lean) */
+  lean?: { x: number }
   className?: string
   /** ตัวคูณเพิ่มจากฝั่งหน้า (คูณกับ hlSize ของแผงจูน) — เช่นหัวเรื่องย่อในมุมการ์ด */
   scale?: number
   children: ReactNode
 }) {
   const t = useTuner()
-  const pad = t.hlPad
+  const pad = padProp ?? t.hlPad
   /** ตัวคูณขนาดของทั้งบล็อก — ส่งลง CSS ให้ทั้งตัวหนังสือ, LIFE และฟองใช้ค่าเดียวกัน */
   const size = t.hlSize * scale
   const cfg = useMemo<Cfg>(
     () => ({
-      rad: t.hlRad,
+      rad: magnet ? t.hlRad : 0,
       push: t.hlPush,
       lift: t.hlLift,
       ease: t.hlEase,
@@ -2510,13 +2560,18 @@ export function Headline3DField({
       rise: t.hlRise,
       stag: t.hlStag,
       track: t.hlTrack,
-      rot: [
-        (t.hlRotX * Math.PI) / 180,
-        (t.hlRotY * Math.PI) / 180,
-        (t.hlRotZ * Math.PI) / 180,
-      ],
+      par: parallax > 0 ? { k: parallax, x: 0, y: 0 } : undefined,
+      lean,
+      ...look,
+      rot: rotDeg
+        ? [(rotDeg[0] * Math.PI) / 180, (rotDeg[1] * Math.PI) / 180, (rotDeg[2] * Math.PI) / 180]
+        : [
+            (t.hlRotX * Math.PI) / 180,
+            (t.hlRotY * Math.PI) / 180,
+            (t.hlRotZ * Math.PI) / 180,
+          ],
     }),
-    [t],
+    [t, magnet, rotDeg, look, parallax, lean],
   )
   const [, setTick] = useState(0)
   const store = useMemo(
@@ -2593,12 +2648,12 @@ export function Headline3DField({
    */
   const mounted = t.hl > 0.5 && active && lines.length > 0
   // ปิดจากแผงจูน = หัวเรื่องว่างไว้ ไม่มีตัวสำรอง (ดู fadeToArt)
-  const live = mounted && settled
+  const live = mounted && settled && show
   const [revealAt, setRevealAt] = useState(Infinity)
   useEffect(() => {
     setRevealAt(live ? performance.now() : Infinity)
   }, [live])
-  const field = useMemo<Field>(() => ({ ...store, live, revealAt }), [store, live, revealAt])
+  const field = useMemo<Field>(() => ({ ...store, live, revealAt, pad }), [store, live, revealAt, pad])
   return (
     <FieldCtx.Provider value={field}>
       <div
@@ -2618,6 +2673,7 @@ export function Headline3DField({
               /* ไม่รับเมาส์จริง ๆ — div ของ r3f ตั้ง pointer-events: auto เอง ชนะ none ของกล่องแม่ แล้วบังคลิกของฉาก hero (สวิตช์) */
               style={{ width: '100%', height: '100%', pointerEvents: 'none' }}
               frameloop="demand"
+              resize={offsetSize ? { offsetSize: true } : undefined}
               dpr={[1, 1.75]}
               orthographic
               /**
@@ -2630,13 +2686,25 @@ export function Headline3DField({
               gl={{ antialias: true, alpha: true }}
             >
               <WarmShaders />
-              <ambientLight intensity={1.35} />
-              {/* คีย์จากบนขวาหน้า ให้สันที่ยืดออกมารับแสง อีกดวงจากล่างซ้ายกันด้านมืดตัน */}
-              <directionalLight position={[220, 320, 420]} intensity={1.75} />
-              <directionalLight position={[-260, -140, 260]} intensity={0.6} />
+              {lights === 'dusk' ? (
+                <>
+                  {/* dusk: แสงรอบตัวโทนฟ้าครามของฟ้า · คีย์เย็นจากบนหน้า (สันบนฟ้าอ่อน) · สะท้อนส้มจากขอบฟ้าด้านล่าง (สันล่างพีช) */}
+                  <ambientLight color="#9db3e6" intensity={0.8} />
+                  <directionalLight color="#e8efff" position={[120, 420, 380]} intensity={1.2} />
+                  <directionalLight color="#ffa86b" position={[-80, -380, 220]} intensity={1.25} />
+                </>
+              ) : (
+                <>
+                  <ambientLight intensity={1.35} />
+                  {/* คีย์จากบนขวาหน้า ให้สันที่ยืดออกมารับแสง อีกดวงจากล่างซ้ายกันด้านมืดตัน */}
+                  <directionalLight position={[220, 320, 420]} intensity={1.75} />
+                  <directionalLight position={[-260, -140, 260]} intensity={0.6} />
+                </>
+              )}
               {/* เวทีไฟของฟองแก้ว — ชุดคงที่ ไม่ขึ้นกับผังบรรทัดหรือสีของ LIFE */}
               <StageLight gain={t.bbGlow} />
               <PointerWake />
+              {cfg.par && <ParallaxDrive par={cfg.par} />}
               <Suspense fallback={null}>
                 {lines.map((b) =>
                   b.src ? BALLOON_LIFE && !b.glass ? <BalloonArt key={b.id} box={b} /> : <SvgArt key={b.id} box={b} /> : <Line key={b.id} box={b} cfg={cfg} />,
@@ -2679,6 +2747,27 @@ export function fadeToArt(_live: boolean) {
   }
 }
 
+/**
+ * parallax ทั้งบล็อก: มุมไล่ตามตำแหน่งเมาส์บนจอ (กลางจอ = ตรง) แบบหน่วง · ขอเฟรมต่อจนนิ่ง (แคนวาสวาดตามคำขอ)
+ * เมาส์เงย/ก้มเป็นแกน x หันซ้ายขวาเป็นแกน y — ตัวอักษรทุกตัวบวกมุมนี้ (Glyph)
+ */
+function ParallaxDrive({ par }: { par: { k: number; x: number; y: number } }) {
+  const { invalidate } = useThree()
+  useFrame((_, dt) => {
+    const w = window.innerWidth || 1
+    const h = window.innerHeight || 1
+    const mx = mouse.x < -1e4 ? 0 : Math.max(-1, Math.min(1, (mouse.x / w - 0.5) * 2))
+    const my = mouse.y < -1e4 ? 0 : Math.max(-1, Math.min(1, (mouse.y / h - 0.5) * 2))
+    const e = 1 - Math.exp(-Math.min(dt, 0.1) * 5)
+    const tx = my * par.k * 0.7
+    const ty = mx * par.k
+    par.x += (tx - par.x) * e
+    par.y += (ty - par.y) * e
+    if (Math.abs(tx - par.x) + Math.abs(ty - par.y) > 1e-4) invalidate()
+  })
+  return null
+}
+
 /** เก็บตำแหน่งเมาส์ ขอเฟรมใหม่ และวัดกรอบแคนวาสไว้ให้ทุกบรรทัดใช้ร่วมกัน */
 function PointerWake() {
   const { gl, invalidate } = useThree()
@@ -2701,12 +2790,14 @@ function PointerWake() {
       invalidate()
     }
     kickHeadline = invalidate
+    kicks.add(invalidate)
     read()
     window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('scroll', read, { passive: true })
     window.addEventListener('resize', read)
     return () => {
       kickHeadline = null
+      kicks.delete(invalidate)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('scroll', read)
       window.removeEventListener('resize', read)

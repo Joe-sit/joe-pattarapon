@@ -1,3 +1,6 @@
+import { SectionSnap, type SnapStops } from '@/components/SectionSnap'
+import { BEAT, endOf, rawOf, ROLE_HOLD, ROLE_HOLD_RAW } from '@/sections/skystory/beats'
+import { AnchorNav, type AnchorSection } from '@/components/AnchorNav'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { gsap } from 'gsap'
 import type { CSSProperties, ReactNode } from 'react'
@@ -153,7 +156,7 @@ function TopBar() {
   }, [entered, phase])
   useEffect(() => {
     if (phase !== 'in') return
-    const t = window.setTimeout(() => setPhase('done'), 1400)
+    const t = window.setTimeout(() => setPhase('done'), 900)
     return () => window.clearTimeout(t)
   }, [phase])
 
@@ -426,9 +429,10 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
       gsap.set('.v3p-slide', { x: SLIDE_FROM, opacity: 0 })
       if (!play) return
 
-      /* จังหวะเดียวกับสปแลช เร่ง ×1.45 — ในแถบเล็ก ๆ ท่ายาวเท่าเต็มจอจะรู้สึกยืด */
-      const tl = gsap.timeline({ delay: 0.15, onComplete: () => built.current() })
-      tl.timeScale(1.45)
+      /* จังหวะเดียวกับสปแลช เร่ง ×2.6 (Joe 2026-12-12 "appear จบช้าไป เอาเร็วกระชับ") · เมนูรอบ ๆ เริ่มโผล่ตั้งแต่โลโก้ประกอบได้ครึ่งทาง ไม่รอจบ */
+      const tl = gsap.timeline({ delay: 0.1 })
+      tl.call(() => built.current(), [], 1.5)
+      tl.timeScale(2.6)
       tl.to('.v3p-slide', { opacity: 1, duration: 0.3, ease: 'power1.out' }, 0)
       tl.to('.v3p-slide', { x: SLIDE_FROM + 20, duration: 1.18, ease: 'power1.in' }, 0)
       tl.to('.v3p-slide', { x: 0, duration: 2.06, ease: 'power1.out' }, 1.17)
@@ -678,6 +682,31 @@ const CameraTuner = lazy(() =>
 )
 
 
+/** ลำดับ section บนหน้า (บนลงล่าง) ที่ SectionSnap ใช้หาว่าอยู่จอไหนและจอถัดไปคืออะไร */
+/** จุดบนราว anchor (ขวา) — ข้าม what-i-do-windows (ช่วงต่อของ What I do ไม่ใช่จอใหม่) */
+const ANCHORS: AnchorSection[] = [
+  { id: 'hero', label: 'Intro' },
+  { id: 'what-i-do', label: 'What I do' },
+  { id: 'experiences', label: 'Experience' },
+  { id: 'works', label: 'Works' },
+  { id: 'health', label: 'Health' },
+  { id: 'stacks', label: 'Stacks' },
+]
+const SNAP_IDS = ['hero', 'what-i-do', 'what-i-do-windows', 'experiences', 'works', 'health', 'stacks'] as const
+/**
+ * จุด snap กลางเรื่อง (จอที่เลื่อนเข้ามาใน section) — แทนหัวของ section
+ * What I do: hero → "Hello, I'm Joe" พิมพ์ครบ (กลางช่วงค้างก่อนลบ) → "Here is what I do" พิมพ์ครบ แล้วเลื่อนอิสระ
+ */
+const SNAP_STOPS: SnapStops = {
+  /* ทักทายครบ → ฟองเป็นสวิตช์ฝั่ง Developer → ไถลไปฝั่ง Designer (hero/BubbleTraveler) → "What I do best" ครบ · หน่วยจอที่เลื่อนจริง (rawOf) */
+  'what-i-do': [
+    rawOf((endOf(BEAT.greet) + BEAT.erase[0]) / 2),
+    ROLE_HOLD_RAW + ROLE_HOLD.len * 0.3,
+    ROLE_HOLD_RAW + ROLE_HOLD.len * 0.7,
+    rawOf(endOf(BEAT.line2)),
+  ],
+}
+
 export function Portfolio2026FinalPage() {
   const [onHero, setOnHero] = useState(true)
   /** สปแลชส่งไม้ต่อแล้ว — ชิ้นส่วนของจอแรกไถลขึ้นมาเข้าที่ */
@@ -856,6 +885,9 @@ export function Portfolio2026FinalPage() {
       <CursorGuideLayer />
       {/* เคอร์เซอร์ของผู้ชม: ลูกศร/มือขาว + ป้าย You แบบแอปทำงานร่วมกัน (ref plnty.app) */}
       <PlayerCursorAfterGate />
+      {/* เลื่อนลงจากจอสั้น = snap ไปหัว section ถัดไป (เรื่องเล่ายาวเลื่อนอิสระ — ดู components/SectionSnap) */}
+      <SectionSnap ids={SNAP_IDS} stops={SNAP_STOPS} />
+      <AnchorNav sections={ANCHORS} side="right" />
 
       {/* ฟองคำพูดของหัวเรื่องเดินทางลงไปเปิด What I do — ชั้นเหนือม่านเมฆ (ดู BubbleTraveler) */}
       <BubbleTraveler />

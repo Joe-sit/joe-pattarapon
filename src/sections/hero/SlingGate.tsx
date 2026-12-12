@@ -93,7 +93,8 @@ export function SlingGate({ frame }: { frame: React.RefObject<{ on: boolean; b: 
       const post = f.on ? worksPost(f.b) : -9
       /* เลื่อนกลับขึ้นไปพ้นด่าน = ติดอาวุธใหม่ */
       if (post < GATE - 0.12) st.armed = true
-      if (!st.locked && st.armed && st.launchAt < 0 && post >= GATE && f.on) lock()
+      /* กระโดดจากราว anchor = ไม่ล็อก (lenisBox.jumping) */
+      if (!st.locked && st.armed && st.launchAt < 0 && post >= GATE && f.on && !lenisBox.jumping) lock()
       /* ไม่มีแรงเข้า = ยางดีดกลับ (สปริง) */
       if (st.locked && st.launchAt < 0 && now - st.lastIn > 140) st.pull = Math.max(0, st.pull - dt * (0.9 + st.pull * 1.6))
       /* พุ่ง */

@@ -1,4 +1,4 @@
-import { BEAT, at } from '@/sections/skystory/beats'
+import { BEAT, at, empCam } from '@/sections/skystory/beats'
 
 /**
  * เครื่องแก้วเป็นโต๊ะทำงาน — ต่อจาก "Here is what I do" (ดู ./WorkStory ./BubbleTraveler ./BenchScreen)
@@ -122,6 +122,22 @@ export function benchPose(b: WorkBeats, W: number, H: number): Bench {
   BENCH.spin = Math.PI * 2 * inOut((b.ship - 0.15) / 0.5)
   BENCH.rx = 0
   BENCH.ry = 0
+  /**
+   * ช่วงคั่น empathy หลังบท Research (EMP_HOLD — skystory/beats): กล้อง close-up เข้าหาเกาะ Research แล้วหมุนไปอีกมุม
+   * (ขยายเครื่อง · หมุนรอบแกนตั้ง/เงย · เลื่อนไปซ้ายให้คำอธิบายอยู่ขวา) — จอตั้งเลื่อนลงแทน (คำอธิบายอยู่บน)
+   */
+  const cam = empCam(b.sv2)
+  if (cam > 0) {
+    /*
+     * คอมโพส (Joe 2026-12-12 เลือก "เครื่องขวา ข้อความซ้าย" + "title center"): เครื่อง close-up พอดี ๆ อยู่ครึ่งขวา หันหน้าเข้าหาข้อความ
+     * เห็นแท่น + island ลงจอด + ระลอกเต็ม ๆ (ไม่ขยายจนเหลือแต่แผ่นจอเปล่า) · ลงต่ำให้พ้นหัวข้อกลางบน · จอตั้ง: อยู่กลางล่าง
+     */
+    BENCH.k *= 1 + 0.32 * cam
+    BENCH.ry = (tall ? 0 : -0.42) * cam
+    BENCH.rx = 0.16 * cam
+    BENCH.x = (tall ? 0 : W * 0.2) * cam
+    BENCH.y += (tall ? H * 0.2 : H * 0.12) * cam
+  }
   return BENCH
 }
 
