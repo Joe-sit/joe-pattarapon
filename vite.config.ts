@@ -6,12 +6,14 @@ import svgr from 'vite-plugin-svgr'
 import path from 'node:path'
 
 // https://vite.dev/config/
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react(), tailwindcss(), svgr(), basicSsl()],
   resolve: {
-    alias: {
-      '@': path.resolve(import.meta.dirname, 'src'),
-    },
+    alias: [
+      /* แผงจูนตัวละคร: dev = leva ตัวจริง · build = ค่าตั้งต้นล้วน ไม่มี leva ติดไปกับเว็บ (ดู src/lib/tune.ts) */
+      ...(command === 'build' ? [{ find: /^@\/lib\/tune$/, replacement: path.resolve(import.meta.dirname, 'src/lib/tune.prod.ts') }] : []),
+      { find: '@', replacement: path.resolve(import.meta.dirname, 'src') },
+    ],
   },
   server: {
     host: 'localhost',
@@ -19,4 +21,4 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
   },
-})
+}))

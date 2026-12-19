@@ -538,7 +538,8 @@ export const DEFAULTS = {
    */
   en: 1,
   enDelay: 1.05,
-  enDur: 1.45,
+  /* 1.45 → 1.65 (Joe 2026-12-19 "ตัวพุ่ง slide เร็วไปนิด" หลังเร่งอินโทร ×1.2 — INTRO_SPEED) = ราว 1.38 วิจริง */
+  enDur: 1.65,
   enX: -12,
   enY: 3.2,
   enZ: -5,

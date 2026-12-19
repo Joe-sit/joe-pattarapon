@@ -48,6 +48,9 @@ export function ribbonStart(t) {
   return Math.max(t.inRibAt, introGate.clearAt - lo * Math.max(0.01, t.inRibDur))
 }
 
+/** ความเร็วท่าเปิดตัวทั้งชุด (Joe 2026-12-19 "เร็วขึ้นเล็กน้อย") — นาฬิกาอินโทรเดินเร็วกว่าเวลาจริงเท่านี้ ตารางเวลาใน tuner คงเดิม */
+export const INTRO_SPEED = 1.2
+
 export const FALLBACK_AFTER = 2
 const MAX_DT = 1 / 20
 
@@ -149,7 +152,7 @@ export function resetIntro() {
 export function IntroClock() {
   useFrame((_, dt) => {
     const step = Math.min(dt, MAX_DT)
-    if (intro.armed) intro.time += step
+    if (intro.armed) intro.time += step * INTRO_SPEED
     else {
       intro.waited += step
       if (intro.waited > FALLBACK_AFTER) armIntro()

@@ -6,6 +6,8 @@ import { storySv2 } from '@/sections/skystory/beats'
 import { DEVICE, ICON_OUT, codeHomeK, deviceMat, workBeats } from './workMotion'
 import { HOME_ICON, roadPhase } from './roadWorld'
 import { iconOut } from './RolodexStage'
+import { WORKS } from './WorksGallery'
+import { siReact, siTailwindcss, siThreedotjs, siTypescript } from 'simple-icons'
 
 /**
  * เรื่องถนน: จอเครื่องกลายเป็นหน้าโฮมของมือถือ (ตาม GIF ref) — wallpaper ไล่ฟ้า ช่องแอปใสเรียงสามคอลัมน์
@@ -60,11 +62,6 @@ export function paintHome(iconRow = 0) {
       g.roundRect(x, y, s, s, s * 0.24)
       g.fill()
     }
-  /* ติ่งกล้องบนสุด */
-  g.fillStyle = '#163a80'
-  g.beginPath()
-  g.roundRect(w / 2 - 22, 6, 44, 9, 4.5)
-  g.fill()
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
@@ -147,10 +144,6 @@ function paintWall() {
   bg.addColorStop(1, '#1a4ea6')
   g.fillStyle = bg
   g.fillRect(0, 0, w, h)
-  g.fillStyle = '#163a80'
-  g.beginPath()
-  g.roundRect(w / 2 - 22, 6, 44, 9, 4.5)
-  g.fill()
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
@@ -269,6 +262,143 @@ const backOut = (x: number) => {
   return 1 + (c + 1) * u * u * u + c * u * u
 }
 
+/**
+ * บท Code (Joe 2026-12-13 "Code ไหลลงจอเติมแอป คู่กับ dock stack"):
+ * อักขระไหลลงจากคำ Code ตัวใหญ่ลงจอ ตกลงช่องแอปทีละช่อง → ช่องกลายเป็นจอ terminal อักขระกองขึ้นจากล่าง (สีตามปกงานจริง)
+ * → แสงสแกนกวาดลง เผยปกงานจริง (WORKS — ผลงานจริงของ Joe ไม่ใช่ของสมมุติ) · จากนั้น dock เติมเครื่องมือที่ใช้ทำเว็บนี้จริง
+ * (React · TypeScript · three.js · Tailwind CSS — โลโก้จาก simple-icons ที่ติดตั้งอยู่แล้ว)
+ * จังหวะเป็นสัดส่วนบท Code: ช่องที่ n คอมไพล์ [COMPILE.at + n × step, ยาว len] (ไล่อ่านซ้าย→ขวา บน→ล่าง) · dock [DOCK_FILL.at + i × step, len]
+ * ทั้งหมดจบก่อนเครื่องเอียงลงวางบนมือ (PALM_IN ≈ 0.42 — workMotion)
+ */
+const GRID_N = CODE_SLOTS.length - DOCK.n
+const COMPILE = { at: 0.06, step: 0.02, len: 0.12 }
+const DOCK_FILL = { at: 0.3, step: 0.025, len: 0.07 }
+/** อักขระตกต่อช่อง · ขนาดอักขระ (หน่วยเครื่อง) */
+const DROP_N = 10
+const DROP_S = 12
+const GLYPHS = '01{}<>/;=+*#()[]'
+/** แผ่นอักขระ 4×4 (ขาวบนใส) — ใช้ทั้งอักขระที่ตกและอักขระในช่องที่กำลังคอมไพล์ */
+function paintGlyphs() {
+  const S = 256
+  const cv = document.createElement('canvas')
+  cv.width = S
+  cv.height = S
+  const g = cv.getContext('2d')!
+  g.fillStyle = '#ffffff'
+  g.font = 'bold 50px ui-monospace, Menlo, Consolas, monospace'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  ;[...GLYPHS].forEach((c, i) => g.fillText(c, (i % 4) * 64 + 32, Math.floor(i / 4) * 64 + 34))
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.NoColorSpace
+  return tex
+}
+/** ไอคอนแอปใน dock: แผ่นมนสีแบรนด์ + โลโก้ (path 24×24 ของ simple-icons) · bg/fg = สีแผ่น/สีโลโก้ */
+const DOCK_APPS = [
+  { icon: siReact, bg: '#20232a', fg: '#' + siReact.hex },
+  { icon: siTypescript, bg: '#' + siTypescript.hex, fg: '#ffffff' },
+  { icon: siThreedotjs, bg: '#111111', fg: '#ffffff' },
+  { icon: siTailwindcss, bg: '#0f172a', fg: '#' + siTailwindcss.hex },
+]
+function paintApp(app: (typeof DOCK_APPS)[number]) {
+  const S = 128
+  const cv = document.createElement('canvas')
+  cv.width = S
+  cv.height = S
+  const g = cv.getContext('2d')!
+  g.fillStyle = app.bg
+  g.beginPath()
+  g.roundRect(2, 2, S - 4, S - 4, (S - 4) * 0.24)
+  g.fill()
+  g.save()
+  g.translate(S * 0.22, S * 0.22)
+  g.scale((S * 0.56) / 24, (S * 0.56) / 24)
+  g.fillStyle = app.fg
+  g.fill(new Path2D(app.icon.path))
+  g.restore()
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
+}
+const SLOT_VS = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+/**
+ * ช่องแอปที่กำลังคอมไพล์ — ค่าสีดิบ sRGB เข้าออกตรง (เท็กซ์เจอร์ NoColorSpace · ไม่แปลงสีตอนเขียน) ให้ตรงกับแผ่น MeshBasic รอบ ๆ
+ * uA = ความใสของช่องว่าง (placeholder) · uFill = แถวอักขระที่กองแล้ว (จากล่าง) · uScan = แสงสแกนเผยปก (จากบน) · uCrop = ตัดปกเป็นจัตุรัสกลางภาพ
+ */
+const SLOT_FS = /* glsl */ `
+uniform sampler2D uMap;
+uniform sampler2D uGlyph;
+uniform vec4 uCrop;
+uniform float uOp;
+uniform float uA;
+uniform float uFill;
+uniform float uScan;
+uniform float uTime;
+varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rbox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+void main() {
+  float d = rbox(vUv - 0.5, vec2(0.485), 0.235);
+  float aa = fwidth(d);
+  float mask = 1.0 - smoothstep(-aa, aa, d);
+  float N = 8.0;
+  vec2 cell = floor(vUv * N);
+  vec2 lc = fract(vUv * N);
+  float landed = step(cell.y + 1.0, uFill * (N + 1.0));
+  float gi = floor(hash(cell + floor(uTime * 9.0 + hash(cell.yx) * 7.0)) * 16.0);
+  vec2 guv = (vec2(mod(gi, 4.0), 3.0 - floor(gi / 4.0)) + lc) / 4.0;
+  float ga = texture2D(uGlyph, guv).a;
+  vec3 cc = texture2D(uMap, (cell + 0.5) / N * uCrop.xy + uCrop.zw).rgb;
+  float comp = smoothstep(0.0, 0.12, uFill);
+  vec3 col = mix(vec3(1.0), vec3(0.04, 0.08, 0.17), comp);
+  float a = mix(uA, 0.92, comp);
+  col = mix(col, min(vec3(1.0), cc * 1.3 + 0.12), ga * landed);
+  float on = step(0.001, uScan);
+  float line = 1.0 - uScan;
+  float rev = smoothstep(line - 0.012, line + 0.012, vUv.y) * on;
+  col = mix(col, texture2D(uMap, vUv * uCrop.xy + uCrop.zw).rgb, rev);
+  a = mix(a, 1.0, rev);
+  col += vec3(0.55, 0.85, 1.0) * exp(-pow((vUv.y - line) / 0.035, 2.0)) * on * step(uScan, 0.999) * 0.9;
+  gl_FragColor = vec4(col, a * mask * uOp);
+}
+`
+const DROP_VS = /* glsl */ `
+attribute float aG;
+attribute float aA;
+varying vec2 vUv;
+varying float vG;
+varying float vA;
+void main() {
+  vUv = uv;
+  vG = aG;
+  vA = aA;
+  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+}
+`
+const DROP_FS = /* glsl */ `
+uniform sampler2D uGlyph;
+varying vec2 vUv;
+varying float vG;
+varying float vA;
+void main() {
+  vec2 guv = (vec2(mod(vG, 4.0), 3.0 - floor(vG / 4.0)) + vUv) / 4.0;
+  gl_FragColor = vec4(0.82, 0.94, 1.0, texture2D(uGlyph, guv).a * vA);
+}
+`
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
+const lerpN = (a: number, b: number, t: number) => a + (b - a) * t
+const DM = new THREE.Matrix4()
+const DQ = new THREE.Quaternion()
+const DP = new THREE.Vector3()
+const DS = new THREE.Vector3()
+const DE = new THREE.Euler()
+
 export function CodeHome() {
   const g = useRef<THREE.Group>(null)
   const slotRefs = useRef<(THREE.Mesh | null)[]>([])
@@ -276,9 +406,43 @@ export function CodeHome() {
   const ringRef = useRef<THREE.Mesh>(null)
   const dockRef = useRef<THREE.Mesh>(null)
   const icon = useTexture('/favicon-512.png')
+  const covers = useTexture(Array.from({ length: GRID_N }, (_, n) => WORKS[n % WORKS.length].img))
+  const dropRef = useRef<THREE.InstancedMesh>(null)
+  const appRefs = useRef<(THREE.Mesh | null)[]>([])
   const res = useMemo(() => {
     icon.colorSpace = THREE.SRGBColorSpace
     icon.anisotropy = 4
+    const glyph = paintGlyphs()
+    /* ปกงาน: สำเนาเท็กซ์เจอร์ (แคชของ useTexture ใช้ร่วมกับฉากอื่น — ไม่แตะ colorSpace ของต้นฉบับ) ค่าดิบ sRGB · ตัดจัตุรัสกลางภาพ */
+    const coverTex = covers.map((t) => {
+      const c = t.clone()
+      c.colorSpace = THREE.NoColorSpace
+      c.anisotropy = 4
+      c.needsUpdate = true
+      return c
+    })
+    const gridMats = coverTex.map((t) => {
+      const im = t.image as { width: number; height: number }
+      const ar = im.width / im.height
+      const crop = ar > 1 ? new THREE.Vector4(1 / ar, 1, (1 - 1 / ar) / 2, 0) : new THREE.Vector4(1, ar, 0, (1 - ar) / 2)
+      return new THREE.ShaderMaterial({
+        vertexShader: SLOT_VS,
+        fragmentShader: SLOT_FS,
+        uniforms: { uMap: { value: t }, uGlyph: { value: glyph }, uCrop: { value: crop }, uOp: { value: 0 }, uA: { value: 0.2 }, uFill: { value: 0 }, uScan: { value: 0 }, uTime: { value: 0 } },
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      })
+    })
+    const n = GRID_N * DROP_N
+    const dropGeo = new THREE.PlaneGeometry(1, 1)
+    dropGeo.setAttribute('aG', new THREE.InstancedBufferAttribute(Float32Array.from({ length: n }, (_, i) => Math.floor(hash(i * 3.7 + 1) * 16)), 1))
+    const aA = new THREE.InstancedBufferAttribute(new Float32Array(n), 1)
+    aA.setUsage(THREE.DynamicDrawUsage)
+    dropGeo.setAttribute('aA', aA)
+    const dropMat = new THREE.ShaderMaterial({ vertexShader: DROP_VS, fragmentShader: DROP_FS, uniforms: { uGlyph: { value: glyph } }, transparent: true, depthTest: false, depthWrite: false })
+    const appTex = DOCK_APPS.map(paintApp)
+    const appMats = appTex.map((t) => new THREE.MeshBasicMaterial({ map: t, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 }))
     const wall = paintWall()
     const slot = paintSlot()
     const ring = paintRing()
@@ -295,8 +459,16 @@ export function CodeHome() {
       ringMat: new THREE.MeshBasicMaterial({ map: ring, ...opts }),
       dock,
       dockMat: new THREE.MeshBasicMaterial({ map: dock, ...opts }),
+      glyph,
+      coverTex,
+      gridMats,
+      dropGeo,
+      dropMat,
+      aA,
+      appTex,
+      appMats,
     }
-  }, [icon])
+  }, [icon, covers])
   useEffect(
     () => () => {
       res.wall.dispose()
@@ -309,6 +481,13 @@ export function CodeHome() {
       res.wallMat.dispose()
       res.slotMats.forEach((m) => m.dispose())
       res.iconMat.dispose()
+      res.glyph.dispose()
+      res.coverTex.forEach((t) => t.dispose())
+      res.gridMats.forEach((m) => m.dispose())
+      res.dropGeo.dispose()
+      res.dropMat.dispose()
+      res.appTex.forEach((t) => t.dispose())
+      res.appMats.forEach((m) => m.dispose())
     },
     [res],
   )
@@ -340,7 +519,16 @@ export function CodeHome() {
       if (!m) return
       const q = Math.min(1, Math.max(0, (d - SLOT_IN[0] - Math.max(0, sl.d) * SLOT_IN[1]) / SLOT_IN[2]))
       m.visible = q > 0.001
-      res.slotMats[n].opacity = sl.a * Math.min(1, q * 2.2) * k
+      const op = Math.min(1, q * 2.2) * k
+      if (n < GRID_N) {
+        const u = res.gridMats[n].uniforms
+        const t0 = COMPILE.at + n * COMPILE.step
+        u.uOp.value = op
+        u.uA.value = sl.a
+        u.uFill.value = clamp01((b.code - t0 - COMPILE.len * 0.12) / (COMPILE.len * 0.5))
+        u.uScan.value = clamp01((b.code - t0 - COMPILE.len * 0.66) / (COMPILE.len * 0.3))
+        u.uTime.value = performance.now() / 1000
+      } else res.slotMats[n].opacity = sl.a * op
       /* บินเข้าจากนอกจอ (เข้าหากล้องนิด) หมุนเข้าที่ เกินแล้วคืน · ลงช่องแล้วยุบ-ยืดหนึ่งที */
       const e = easeOut(q)
       const o = backOut(q)
@@ -373,6 +561,58 @@ export function CodeHome() {
       res.ringMat.opacity = (1 - r) * 0.9 * k
       rg.scale.setScalar(HOME_ICON.s * (1 + easeOut(r) * 1.6))
     }
+    /* อักขระไหลจากคำ Code (เหนือจอ) ลงช่องที่กำลังคอมไพล์ — ตกแบบเร่ง จางตอนแตะช่อง */
+    const dm = dropRef.current
+    if (dm) {
+      const c = b.code
+      const live = c > COMPILE.at && c < COMPILE.at + (GRID_N - 1) * COMPILE.step + COMPILE.len
+      dm.visible = live && k > 0.01
+      if (dm.visible) {
+        for (let n = 0; n < GRID_N; n++) {
+          const sl = CODE_SLOTS[n]
+          const t0 = COMPILE.at + n * COMPILE.step
+          for (let j = 0; j < DROP_N; j++) {
+            const i = n * DROP_N + j
+            const st = t0 + (j / DROP_N) * COMPILE.len * 0.45
+            const u = (c - st) / (COMPILE.len * 0.24)
+            if (u <= 0 || u >= 1) {
+              res.aA.setX(i, 0)
+              DM.makeScale(0, 0, 0)
+              dm.setMatrixAt(i, DM)
+              continue
+            }
+            const e = u * u
+            const hx = hash(i * 1.31 + 7)
+            const hy = hash(i * 2.17 + 3)
+            DP.set(
+              sl.x + (hx - 0.5) * sl.s * 1.4 * (1 - e) + (hx - 0.5) * sl.s * 0.5 * e,
+              lerpN(DEVICE.hh + 40 + hy * 160, sl.y + (hy - 0.5) * sl.s * 0.4, e),
+              lerpN(40 + hy * 50, 12, e),
+            )
+            DQ.setFromEuler(DE.set(0, 0, (hx - 0.5) * 0.6 * (1 - e)))
+            DS.setScalar(DROP_S * (1 + 0.4 * (1 - e)))
+            DM.compose(DP, DQ, DS)
+            dm.setMatrixAt(i, DM)
+            res.aA.setX(i, Math.min(1, u * 5) * (1 - clamp01((u - 0.85) / 0.15)) * k)
+          }
+        }
+        dm.instanceMatrix.needsUpdate = true
+        res.aA.needsUpdate = true
+      }
+    }
+    /* dock: เครื่องมือที่ใช้ทำเว็บนี้ เด้งขึ้นแทนช่องว่างทีละช่อง */
+    DOCK_APPS.forEach((_, i) => {
+      const m = appRefs.current[i]
+      if (!m) return
+      const sl = CODE_SLOTS[GRID_N + i]
+      const q = clamp01((b.code - DOCK_FILL.at - i * DOCK_FILL.step) / DOCK_FILL.len)
+      m.visible = q > 0.001 && k > 0.01
+      if (!m.visible) return
+      res.appMats[i].opacity = Math.min(1, q * 3) * k
+      const o = backOut(q)
+      m.position.set(sl.x, sl.y + 26 * (1 - easeOut(q)), 11.2)
+      m.scale.setScalar(sl.s * Math.max(0.001, 0.4 + 0.6 * o))
+    })
     gg.matrix.copy(M.fromArray(deviceMat.e))
     gg.matrixWorldNeedsUpdate = true
   })
@@ -387,12 +627,25 @@ export function CodeHome() {
             slotRefs.current[n] = m
           }}
           geometry={res.plane}
-          material={res.slotMats[n]}
+          material={n < GRID_N ? res.gridMats[n] : res.slotMats[n]}
           position={[sl.x, sl.y, 11]}
           renderOrder={50.5}
           visible={false}
         />
       ))}
+      {DOCK_APPS.map((_, i) => (
+        <mesh
+          key={`app${i}`}
+          ref={(m) => {
+            appRefs.current[i] = m
+          }}
+          geometry={res.plane}
+          material={res.appMats[i]}
+          renderOrder={50.6}
+          visible={false}
+        />
+      ))}
+      <instancedMesh ref={dropRef} args={[res.dropGeo, res.dropMat, GRID_N * DROP_N]} renderOrder={50.7} frustumCulled={false} visible={false} />
       <mesh ref={ringRef} geometry={res.plane} material={res.ringMat} position={[HOME_ICON.x, homeIconY(CODE_ICON_ROW), 11]} renderOrder={50.8} visible={false} />
       <mesh ref={iconRef} geometry={res.plane} material={res.iconMat} position={[HOME_ICON.x, homeIconY(CODE_ICON_ROW), 11]} renderOrder={51} visible={false} />
     </group>

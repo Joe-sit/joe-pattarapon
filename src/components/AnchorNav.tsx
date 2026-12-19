@@ -97,11 +97,14 @@ export function AnchorNav({
   sections,
   className,
   side = 'left',
+  variant = 'rail',
 }: {
   sections?: AnchorSection[]
   className?: string
   /** ฝั่งของราว — ขวา = ป้ายชื่อโผล่ทางซ้ายของจุด (ไม่ล้นจอ) */
   side?: 'left' | 'right'
+  /** rail = กล่องขาว + แถบสีคืบแบบหนอน · dots = จุดเทาโปร่ง ไม่มีกล่อง ตัวที่อยู่ยืดเป็นแท่งยาว (Joe 2026-12-13) */
+  variant?: 'rail' | 'dots'
 } = {}) {
   const t = useT()
   const [active, setActive] = useState(0)
@@ -141,6 +144,34 @@ export function AnchorNav({
       window.removeEventListener('resize', onScroll)
     }
   }, [])
+
+  if (variant === 'dots')
+    return (
+      <nav
+        className={`anchor-nav anchor-nav--dots fixed top-1/2 left-16 z-40 flex -translate-y-1/2 flex-col items-center gap-[7px] max-lg:hidden${side === 'right' ? ' anchor-nav--right' : ''}${className ? ` ${className}` : ''}`}
+      >
+        {list.map((s, i) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => scrollToSection(s.id)}
+            aria-label={s.label}
+            aria-current={active === i}
+            className="group relative flex w-4 shrink-0 cursor-pointer justify-center py-0.5"
+          >
+            <span
+              className="block w-2.5 rounded-full transition-[height,background-color] duration-300 ease-out"
+              style={{ height: active === i ? 40 : 10, backgroundColor: active === i ? 'rgba(255,255,255,0.88)' : 'rgba(255,255,255,0.42)' }}
+            />
+            <span
+              className={`pointer-events-none absolute top-1/2 ${side === 'right' ? 'right-[calc(100%+10px)]' : 'left-[calc(100%+10px)]'} -translate-y-1/2 text-xs font-medium whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100`}
+            >
+              {s.label}
+            </span>
+          </button>
+        ))}
+      </nav>
+    )
 
   return (
     <div

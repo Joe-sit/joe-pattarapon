@@ -135,7 +135,7 @@ export function benchPose(b: WorkBeats, W: number, H: number): Bench {
     BENCH.k *= 1 + 0.32 * cam
     BENCH.ry = (tall ? 0 : -0.42) * cam
     BENCH.rx = 0.16 * cam
-    BENCH.x = (tall ? 0 : W * 0.2) * cam
+    BENCH.x = (tall ? 0 : W * 0.13) * cam
     BENCH.y += (tall ? H * 0.2 : H * 0.12) * cam
   }
   return BENCH
@@ -333,8 +333,16 @@ export const NO_CRASH = POST_CODE !== 'crash'
  * (ดู iconOut ใน ./RolodexStage และการ์ด/คำประกบไอคอนใน ./WorkStory)
  */
 export const ICON_OUT = ROLO_STORY
-/** เครื่องพุ่งชนคำ Code (แรงกระแทก แสงวาบ วิดเจ็ตกระจาย) — เรื่อง rolodex ชนแล้วต่อด้วยฉากหดเป็นไอคอน (ICON_OUT) */
-export const CRASH_HIT = POST_CODE === 'crash' || ROLO_STORY
+/**
+ * ปลายบท Ship (คีย์บท code — Joe 2026-12-13 "เปลี่ยนเป็นเล่าว่า Ship" + "ให้มือถือเอียงแล้ววางอยู่บนมือ"): แทนท่าพุ่งชนคำ
+ * เครื่องเอียงลงวางบนมือบล็อกแบบตัวละคร hero (BubbleTraveler — ปั้นด้วยกล่อง ไม่ใช้โมเดลคนอื่น) แล้วต่อ Selected Work ตามเดิม
+ * [เริ่ม, ยาว] สัดส่วนบท: in = มือขึ้น + เครื่องเอียงลงวาง · out = มือลงพ้นจอตอนเครื่องหันกลับเข้าไอคอน (roadPhase home/dolly เริ่ม ≈ 0.66)
+ */
+export const HAND_REST = true
+export const PALM_IN = [0.42, 0.14] as const
+export const PALM_OUT = [0.64, 0.1] as const
+/** เครื่องพุ่งชนคำ Code (แรงกระแทก แสงวาบ วิดเจ็ตกระจาย) — เรื่อง rolodex ชนแล้วต่อด้วยฉากหดเป็นไอคอน (ICON_OUT) · ปิดเมื่อวางบนมือ (HAND_REST) */
+export const CRASH_HIT = (POST_CODE === 'crash' || ROLO_STORY) && !HAND_REST
 /**
  * บท Code: จอเครื่องเป็นหน้าโฮม (ชุดเดียวกับเรื่องถนน — ไอคอนแอปของ Joe กลางแถวบน รอบ ๆ เป็นช่องแอปใส/placeholder)
  * (Joe 2026-12-07 "beat code เอาหน้าจอที่มี app icon ผมอยู่ตรงกลาง รอบ ๆ เป็นเหมือน placeholder") — แทนวิดเจ็ตบนจอระหว่างบท

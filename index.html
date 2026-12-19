@@ -12,20 +12,34 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=DM+Sans:wght@100..1000&family=Mona+Sans:wdth,wght@75..125,400..900&display=swap"
-      rel="stylesheet"
-    />
-    <!-- fonts ของหน้า /2026-final — Display มีน้ำหนักเดียว (400) Sans มี 300-700 -->
-    <link
-      href="https://fonts.googleapis.com/css2?family=Momo+Trust+Display&family=Momo+Trust+Sans:wght@300;400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <!-- fonts ของหน้า /joespresso (ฉาก 3D) -->
-    <link
-      href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=clash-display@400,500,600&display=swap"
-      rel="stylesheet"
-    />
+    <!--
+      ฟอนต์ภายนอกของหน้าอื่น ๆ: Google Sans/DM Sans/Mona Sans (เว็บทั่วไป) · Momo Trust (/2026) · Satoshi/Clash (/joespresso)
+      /2026-final ใช้ Open Runde ของเราเอง (public/fonts) ไม่ได้ใช้ชุดนี้ → หน้านั้นโหลดชุดนี้ทีหลังแบบไม่บังการวาดเฟรมแรก
+      (ยังโหลดอยู่ เผื่อกดไปหน้าอื่นในแอป) · หน้าอื่นเขียนลิงก์ลงตอน parse เหมือนเดิม (บังการวาดจนฟอนต์พร้อม)
+    -->
+    <script>
+      ;(function () {
+        var css = [
+          'https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=DM+Sans:wght@100..1000&family=Mona+Sans:wdth,wght@75..125,400..900&display=swap',
+          'https://fonts.googleapis.com/css2?family=Momo+Trust+Display&family=Momo+Trust+Sans:wght@300;400;500;600;700&display=swap',
+          'https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&f[]=clash-display@400,500,600&display=swap',
+        ]
+        if (location.pathname !== '/2026-final') {
+          for (var i = 0; i < css.length; i++) document.write('<link rel="stylesheet" href="' + css[i] + '" />')
+          return
+        }
+        for (var j = 0; j < css.length; j++) {
+          var l = document.createElement('link')
+          l.rel = 'stylesheet'
+          l.media = 'print'
+          l.href = css[j]
+          l.onload = function () {
+            this.media = 'all'
+          }
+          document.head.appendChild(l)
+        }
+      })()
+    </script>
     <title>Joe Pattarapon</title>
   </head>
   <body>

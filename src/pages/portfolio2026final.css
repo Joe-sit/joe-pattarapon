@@ -219,7 +219,8 @@
 
 .v3-entered .v3-in {
   /* quint.out: ท้ายทางช้าลงยาว ๆ ตาจึงอ่านว่าของเข้าที่เอง ไม่ใช่ถูกหยุด */
-  animation: v3-rise 1.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* ÷1.2 ตามความเร็วอินโทรของฉาก (INTRO_SPEED ใน newhero/intro) — เดิม 1.05s */
+  animation: v3-rise 0.88s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: var(--v3-in-delay, 0ms);
   /* บังคับให้ขึ้นเลเยอร์ของตัวเอง — ช่วงนี้เธรดหลักกำลังยุ่งกับอินโทรของฉาก 3D
      ถ้าไม่ถูกโปรโมต การไถลจะไปเดินอยู่บนเธรดเดียวกันแล้วกระตุกตาม */
@@ -320,18 +321,11 @@
   width: auto;
 }
 
-/* โซเชียล/ที่อยู่ของการ์ด hero — ขาวบนฟ้า เงานุ่มให้อ่านออกบนเมฆ */
-.v3-hero-social a {
-  filter: drop-shadow(0 1px 6px rgba(10, 40, 90, 0.35));
-}
-.v3-hero-social a:hover {
-  filter: none;
-}
+/* โซเชียล/ที่อยู่ของการ์ด hero — ขาว ชั้นแม่ผสมแบบ difference (invert ตามของข้างหลัง · ดูชั้น cornerRef ใน Portfolio2026FinalPage) */
 .v3-hero-based {
   color: #fff;
   font-family: var(--v3-display);
   letter-spacing: -0.01em;
-  text-shadow: 0 1px 8px rgba(10, 40, 90, 0.35);
 }
 
 /**
@@ -520,7 +514,9 @@
 .v3-nav-main {
   position: relative;
   display: grid;
-  grid-template-columns: 1fr 2fr 1fr;
+  /* โลโก้ซ้ายสุด · กลางว่าง · ขวา = ปุ่มเมนู + Resume (Joe 2026-12-17) */
+  grid-template-columns: 1fr auto auto;
+  column-gap: 12px;
   align-items: center;
   height: 100%;
   padding: 0 8px;
@@ -674,6 +670,7 @@
 .v3-nav-logo {
   position: relative;
   display: block;
+  justify-self: start;
   padding: 0 10px;
   cursor: pointer;
 }
@@ -928,6 +925,37 @@
 .v3-nav-mark {
   display: grid;
   place-items: center;
+  perspective: 320px;
+}
+/* เหรียญหมุน (NavMark spin): ชั้นสันซ้อนถอยหลังทีละ 0.7px สีเข้มกว่าหน้าเหรียญ · ซ่อนไว้จนกว่าจะหมุน */
+.v3-coin {
+  position: relative;
+  display: block;
+  transform-style: preserve-3d;
+}
+.v3-coin-edge {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  overflow: hidden;
+  fill: color-mix(in srgb, var(--nav-text) 62%, #0b1a3a);
+  transform: translateZ(calc(var(--z) * -0.7px));
+  visibility: hidden;
+  pointer-events: none;
+}
+.v3-coin.is-spinning .v3-coin-edge {
+  visibility: visible;
+}
+/* หลังเหรียญ = สีเดียวกับหน้า (ชั้นในสุดเป็นหน้าหลัง ไม่ใช่สีสัน) */
+.v3-coin-back {
+  fill: var(--nav-text);
+}
+/* แตกเป็น ASCII (NavMark burst): ผ้าใบทับโลโก้ ล้นรอบด้านไว้ให้ตัวอักษรกระเด็น · ขนาดกับตำแหน่ง (−PAD) ตั้งใน JS */
+.v3-coin-melt {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /*

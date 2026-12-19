@@ -75,25 +75,54 @@ const backOut = (t: number) => {
 
 const TEXT = 'input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), textarea, [contenteditable="true"]'
 
-export function PlayerCursor() {
+type Layer = { a: Pts; h: Pts; dA: string; dH: string }
+/**
+ * จุดของ morph ทั้งสามชั้น — สุ่มครั้งเดียวต่อการโหลดหน้า (ไฟล์ SVG ไม่เปลี่ยน)
+ *
+ * getPointAtLength 720 ครั้ง + จับคู่จุด กิน ~90ms (dev ~180ms) ถ้าทำตอนติดตัวฟังหลังม่านเปิด
+ * จะตกกลางท่าไถลของตัวละครพอดี (Joe 2026-12-19 "กระตุกตอน slide") — จึงทำไว้ตั้งแต่ตอนม่านโหลดยังบังอยู่
+ */
+let layerCache: Layer[] | null = null
+function buildLayers(src: HTMLElement | null): Layer[] {
+  if (layerCache) return layerCache
+  const srcA = src ? Array.from(src.querySelectorAll<SVGPathElement>('.pc-src-arrow path')) : []
+  const srcH = src ? Array.from(src.querySelectorAll<SVGPathElement>('.pc-src-hand path')) : []
+  if (srcA.length !== 3 || srcH.length !== 3) return []
+  layerCache = srcA.map((pa, i) => {
+    const a = samplePath(pa, HOT.arrow[0], HOT.arrow[1])
+    return { a, h: align(a, samplePath(srcH[i], HOT.hand[0], HOT.hand[1])), dA: pa.getAttribute('d') || '', dH: srcH[i].getAttribute('d') || '' }
+  })
+  return layerCache
+}
+
+/** live = เริ่มทำงาน (ติดตัวฟัง ซ่อนเคอร์เซอร์ระบบ) · mount ไว้ก่อนได้ ระหว่างนั้นแค่เตรียมจุดของ morph */
+export function PlayerCursor({ live = true }: { live?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const src = useRef<HTMLDivElement>(null)
   const morphG = useRef<SVGGElement>(null)
 
+  /* เตรียมจุดของ morph ตอนเบราว์เซอร์ว่าง (ระหว่างม่านโหลด) — ถ้าเปิดใช้ก่อนเสร็จ ตัวข้างล่างทำเองทันที */
   useEffect(() => {
-    if (!window.matchMedia('(pointer: fine)').matches) return
+    if (layerCache || !window.matchMedia('(pointer: fine)').matches) return
+    const run = () => buildLayers(src.current)
+    /* Safari ไม่มี requestIdleCallback */
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 1500 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const id = setTimeout(run, 300)
+    return () => clearTimeout(id)
+  }, [])
+
+  useEffect(() => {
+    if (!live || !window.matchMedia('(pointer: fine)').matches) return
     const el = root.current
     if (!el) return
     const st = { x: -100, y: -100, onEl: false, about: false, down: false, hide: true, text: false, raf: 0 }
     /* morph: จุดของสามชั้น (ลูกศร / มือ ที่จับคู่แล้ว) · ตอนนี้อยู่ที่ไหน (0 ลูกศร … 1 มือ) · กำลังไปไหน */
     const g = morphG.current
     const paths = g ? Array.from(g.querySelectorAll('path')) : []
-    const srcA = src.current ? Array.from(src.current.querySelectorAll<SVGPathElement>('.pc-src-arrow path')) : []
-    const srcH = src.current ? Array.from(src.current.querySelectorAll<SVGPathElement>('.pc-src-hand path')) : []
-    const layers = srcA.length === 3 && srcH.length === 3 ? srcA.map((pa, i) => {
-      const a = samplePath(pa, HOT.arrow[0], HOT.arrow[1])
-      return { a, h: align(a, samplePath(srcH[i], HOT.hand[0], HOT.hand[1])), dA: pa.getAttribute('d') || '', dH: srcH[i].getAttribute('d') || '' }
-    }) : []
+    const layers = buildLayers(src.current)
     const mo = { at: 0, from: 0, to: 0, t0: 0 }
     const paint = (now: number) => {
       if (!g || !layers.length) return false
@@ -193,7 +222,7 @@ export function PlayerCursor() {
       window.removeEventListener('scroll', kick)
       if (st.raf) cancelAnimationFrame(st.raf)
     }
-  }, [])
+  }, [live])
 
   /* วาดกล่องไว้เสมอ (ทึบ 0 ตาม CSS) — ถ้ารอ state ก่อนค่อยวาด effect จะหา element ไม่เจอแล้วไม่ติดตัวฟังเลย */
   return (

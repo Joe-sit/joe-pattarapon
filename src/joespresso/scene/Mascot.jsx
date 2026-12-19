@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
-import { useControls, useCreateStore } from 'leva'
+// แผงจูน: dev = leva · build = ค่าตั้งต้นล้วน (src/lib/tune.ts)
+import { useControls, useCreateStore } from '@/lib/tune'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -26,7 +27,8 @@ const MODEL = '/mascot.glb'
  * ส่วนอื่นของตัวละครเป็นกล่องโดยตั้งใจ (ภาษาเดียวกันทั้งตัว) แต่รองเท้าเป็นชิ้นที่อยู่ติดพื้น
  * และอยู่หน้าสุดของท่าไถล ตาจึงจับรายละเอียดตรงนี้ก่อนเพื่อน ที่เหลือยังเป็นกล่องเหมือนเดิม
  */
-const SHOE_MODEL = '/models/stylized_cartoon_shoes.glb'
+/* ฉบับย่อ (2026-12-19): ตัดรองเท้าข้างที่ไม่ใช้ (Shoes_0) + บีบ meshopt — 517KB → 83KB · ต้นฉบับยังอยู่ที่ stylized_cartoon_shoes.glb */
+const SHOE_MODEL = '/models/stylized_cartoon_shoes.min.glb'
 /**
  * วัดจากกล่องขอบเขตของโมเดล (ยาว z -0.83..3.19, กว้าง x ±1.09, สูง y -0.82..1.69)
  * เทียบกับกล่องบูทเดิม (0.6 x 0.43 x 0.9 จุดกำเนิดที่ข้อเท้า พื้นรองเท้าอยู่ที่ y -0.255)

@@ -214,7 +214,8 @@ const SKILL_WORDS: { key: 'study' | 'design' | 'code' | 'works'; w: string }[] =
   /* บทแรกเป็นคำ Design (Joe 2026-12-12 "Research ไม่เอาแล้ว ใช้คำว่า Design") — ต่อเนื่องกับหัวข้อช่วง slow motion (EMPATHY.head) */
   { key: 'study', w: 'Design' },
   { key: 'design', w: 'Design' },
-  { key: 'code', w: 'Code' },
+  /* คีย์บทยังเป็น code (จังหวะ/ฉากเดิม) แต่เล่าเป็น Ship (Joe 2026-12-13) — งานจริงคอมไพล์ลงจอ แล้วเครื่องวางบนมือ */
+  { key: 'code', w: 'Ship' },
   ...(ROLO_STORY ? [{ key: 'works' as const, w: 'Selected Work' }] : []),
 ]
 /**
@@ -268,7 +269,7 @@ const EMP_LOOK = { depth: 0.3, bevT: 0.018, bevS: 0.02, alb: 0.9, emis: 0.05 } a
 const EMP_PAD = 140
 /** parallax หันตามเมาส์ (เรเดียนสูงสุด — Joe "ให้มันหันเบา ๆ ตามเมาส์") */
 const EMP_PAR = 0.12
-const empBig = (vw: number) => Math.min(420, Math.max(110, vw * 0.23))
+const empBig = (vw: number) => Math.min(350, Math.max(96, vw * 0.19))
 const empHeadFs = (vw: number) => Math.min(140, Math.max(44, vw * 0.07))
 const WORD_CLS = 'absolute top-[28%] left-1/2 leading-none font-bold tracking-[-0.055em] whitespace-nowrap text-white will-change-[transform,opacity,filter]'
 /* CODE_FRONT: บท Code เป็นหัวเรื่องหน้าเครื่องระดับขอบฟ้า · ปิด = คำใหญ่หลังเครื่องแบบบทอื่น (ของเดิม) */
@@ -1370,7 +1371,7 @@ export function WorkStory() {
           aria-label={`${EMPATHY.head} ${EMPATHY.tail}`}
         >
           <Headline3DField active offsetSize magnet={false} rotDeg={EMP_ROT} look={EMP_LOOK} lights="dusk" pad={EMP_PAD} parallax={EMP_PAR} lean={empLean}>
-            <Headline3D text={EMPATHY.head} className="m-0 text-[clamp(110px,23vw,420px)] leading-none tracking-[var(--v3-track)] whitespace-nowrap" />
+            <Headline3D text={EMPATHY.head} className="m-0 text-[clamp(96px,19vw,350px)] leading-none tracking-[var(--v3-track)] whitespace-nowrap" />
           </Headline3DField>
         </div>
         <div

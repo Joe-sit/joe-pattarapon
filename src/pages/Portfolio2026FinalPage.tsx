@@ -1,75 +1,35 @@
-import { SectionSnap, type SnapStops } from '@/components/SectionSnap'
-import { BEAT, endOf, rawOf, ROLE_HOLD, ROLE_HOLD_RAW } from '@/sections/skystory/beats'
-import { AnchorNav, type AnchorSection } from '@/components/AnchorNav'
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { gsap } from 'gsap'
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import './portfolio2026final.css'
 import './portfolio2026.css'
-/**
- * จอที่สองเป็นจอ About (พอร์ทัลรูปดาว) — จอ "สิ่งที่ทำ" ถูก *ซ่อน* ไม่ใช่ลบ
- *
- * ของเดิมยังครบทั้งชุดที่ sections/whatidocard (การ์ดโพสต์ ป้ายสกิล ของสกิลลอย) เปลี่ยน
- * import บรรทัดนี้กลับเป็น WhatIDoCard ก็ได้จอเดิมคืนทั้งอัน — ท่าเดียวกับที่จอนั้นเองเคย
- * แทน sections/whatidopixel ชิ้นที่ยังใช้ร่วมกันคือตัวละคร ท่าปิดจอ และชั้นรอยสาด
- */
 import { Logo } from '@/joespresso/Logo'
-/* What I do = เรื่องเครื่อง (ref Joe 2026-12-05: "เอา story ที่เป็น device กลับมา") — ฟองหัวเรื่องเดินทางลงมา
-   (BubbleTraveler) → งานไหลเข้าเครื่องกระจก (WorkStory) → ฟ้า (SkyStory)
-   แบบอื่นยังอยู่ครบ สลับกลับได้:
-   · สเกตขี่แผ่นกลางฟ้า: import SkateStory (sections/skatestory) แล้วใส่ <SkateStory id="what-i-do" /> แทน SkyStory
-     และถอด <BubbleTraveler /> <WorkStory /> (มันอ่าน #what-i-do แล้วเล่นเรื่องเครื่องทับ section นั้น)
-   · สำรับการ์ด: <BubbleTraveler /> + <SkillDeck id="what-i-do" /> (sections/skilldeck) */
-import { SkyStory } from '@/sections/skystory/SkyStory'
-/* ช่วงคั่น AI slop (sections/slopstory) ถอดออก (Joe 2026-12-07: "ย้อน เอา story device กลับมา") — โค้ดเก็บไว้
-   ใส่กลับ: import SlopStory แล้ววาง <SlopStory id="slop" /> ก่อน SkyStory และส่ง veil={false} ให้ SkyStory */
-/* ช่วงป้ายสามมิติ (sections/tagstory — Joe · UX/UI · 2+ Yrs · EXP) ถอดออก (Joe 2026-12-07 "เอาออก") — โค้ดเก็บไว้
-   ใส่กลับ: import TagStory แล้ววาง <TagStory id="tags" /> ก่อน BlindStory (ส่งต่อฟ้าแบบซ้อนใต้จอเหมือนเดิม) */
-/* เรื่องแอบมองลอดมู่ลี่ (sections/blindstory) ถอดออก เก็บไว้ใช้ทีหลัง (Joe 2026-12-07 "เก็บไว้ก่อน เดี๋ยวอาจได้ใช้")
-   ใส่กลับ: import BlindStory แล้ววาง <BlindStory id="blinds" /> ก่อน SkyStory และส่ง veil={false} ให้ SkyStory (มู่ลี่จบเป็นฟ้า) */
-import { BubbleTraveler } from '@/sections/hero/BubbleTraveler'
-import { WorkStory } from '@/sections/hero/WorkStory'
-import { WhatIDoCard } from '@/sections/whatidocard/WhatIDoCard'
-
-import { CloudWipe, WIPE_FULL } from '@/components/CloudWipe'
-import { CursorGuideLayer } from '@/cursorguide/CursorGuideLayer'
 import { PlayerCursor } from '@/components/PlayerCursor'
 import { Final2026Gate } from './Final2026Gate'
-import { cursorShow, cursorWake } from '@/cursorguide/morph'
 import { SITE } from '@/config/site'
-import { setCruise, setSceneOn } from '@/newhero/scrolly'
 import { useNavigate } from 'react-router'
 import { useGateOpen, useIntroDone } from '@/stores/intro'
-/** ฉาก 3D ของจอแรก — แยก chunk ไม่ให้ถ่วงจอที่เหลือ */
+/** ฉาก 3D ของจอแรก — แยก chunk */
 const NewHeroScene = lazy(() => import('@/newhero/NewHeroScene'))
-/** หัว 3D ในวงความคืบหน้าของแถบ (ฉาก favicon) — แยก chunk */
 import { heroView } from '@/newhero/heroView'
-import { ExperiencePortals } from '@/sections/portals/ExperiencePortals'
 import { fadeToArt, Headline3D, Headline3DField, useHeadlineArt } from '@/sections/hero/Headline3D'
-import { ScrollMouse } from '@/sections/hero/ScrollMouse'
 import { GithubIcon, LinkedinIcon } from '@/joespresso/Icons'
 
 import heroLife from '@/assets/v2final/hero-life.svg'
 import heroBubble from '@/assets/v2final/hero-ideas-bubble.svg'
 
 /**
- * /2026-final — หน้าเวอร์ชันที่ตัดสินแล้ว ถอดจาก Figma (BMS Design System, 12716:2552)
- *
- * แบบมาเป็นหกจอเดสก์ท็อป 1440x1024 วางของด้วยพิกัดสัมบูรณ์ทุกชิ้น ที่นี่แปลงเป็นเลย์เอาต์
- * ที่ไหลได้จริง: กรอบกลางกว้างสุด 1440 ระยะขอบตามแบบ (64px) และตัวอักษรย่อตามจอด้วย
- * clamp — พิกัดสัมบูรณ์เก็บไว้เฉพาะของที่ "ลอย" อยู่จริงในแบบ (แผ่นเอียง, ราวจุด)
- *
- * ส่วนที่แบบยังว่าง (Experiences, Stacks) ปล่อยว่างตามนั้น ไม่ใส่ข้อความสมมติลงไป
+ * /2026-final — single landing page (Joe 2026-12-19): เหลือจอแรก (hero) จอเดียว ไม่มีการเลื่อน
+ * ผลงานจะกดดูจากหน้านี้ (Joe วางเอง) — section อื่นถอดออกจากหน้าแล้ว โค้ดยังอยู่ที่เดิม ใส่กลับได้:
+ *   What I do: sections/hero/BubbleTraveler + WorkStory + sections/skystory/SkyStory + sections/whatidocard/WhatIDoCard
+ *   Experiences: sections/portals/ExperiencePortals · ม่านเมฆ: components/CloudWipe · เคอร์เซอร์นำสายตา: cursorguide/CursorGuideLayer
+ *   ราว anchor: components/AnchorNav · snap: components/SectionSnap · จอ Works/Health/Stacks: ดู git history ของไฟล์นี้ (ก่อน 2026-12-19)
+ * ด่านโหลดรอเฉพาะของจอแรก (final2026Assets.ts)
  */
 
-/** เมนูบนขวา — ชื่อและลำดับตามแบบ */
-
-/** หกจอของแบบ เรียงตามลำดับที่เลื่อนเจอ ใช้ผูกกับราวจุดด้านซ้าย */
-const SECTIONS = ['hero', 'what-i-do', 'experiences', 'works', 'health', 'stacks'] as const
-type SectionId = (typeof SECTIONS)[number]
-
-/** ชื่อที่โผล่เป็น tooltip ข้างจุดของราวนำสายตา */
 /** เมนูกลางของแถบบน — ซ้ายสอง ขวาสอง โลโก้คั่นกลาง (แบบ zoox.com) */
+/** ลิงก์กลางแถบ (About/Work/Health/Contact) — ปิดไว้: Joe ให้กลางแถบว่าง */
+const NAV_LINKS = false
 const NAV_L = [
   { label: 'About', href: '#what-i-do' },
   { label: 'Work', href: '#works' },
@@ -77,15 +37,6 @@ const NAV_L = [
 const NAV_R = [
   { label: 'Health', href: '#health' },
   { label: 'Contact', href: `mailto:${SITE.email}` },
-]
-
-const SECTION_LINKS: { id: SectionId; label: string }[] = [
-  { id: 'hero', label: 'Intro' },
-  { id: 'what-i-do', label: 'What I Do' },
-  { id: 'experiences', label: 'Experiences' },
-  { id: 'works', label: 'Works' },
-  { id: 'health', label: 'Health' },
-  { id: 'stacks', label: 'Stacks' },
 ]
 
 /**
@@ -130,9 +81,10 @@ function HeroAboutNav() {
   return null
 }
 
+/* mount ไว้ใต้ม่านโหลด (เตรียมจุด morph ตอนนั้น) แล้วค่อยเปิดใช้ตอนม่านถอด — ไม่สร้างของหนักกลางท่าไถลของตัวละคร */
 function PlayerCursorAfterGate() {
   const open = useGateOpen()
-  return open ? <PlayerCursor /> : null
+  return <PlayerCursor live={open} />
 }
 
 function TopBar() {
@@ -208,16 +160,12 @@ function TopBar() {
       <header className="v3-nav" data-mode={mode} data-phase={phase}>
         <div className="v3-nav-main">
           <span className="v3-nav-shadow" aria-hidden />
-          <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="v3-nav-ham v3-nav-side v3-nav-enter" style={{ '--d': 3 } as CSSProperties}>
-            <span />
-            <span />
-          </button>
+          {/* โลโก้ชิดซ้ายสุด (Joe 2026-12-17) — กลางแถบว่าง ลิงก์สี่ตัวปิดไว้ (NAV_LINKS) */}
+          <a href="#hero" aria-label="Joe — back to top" className="v3-nav-logo v3-nav-start">
+            <NavMark bind={progress} play={phase !== 'pre'} onBuilt={() => setPhase((p) => (p === 'logo' ? 'in' : p))} />
+          </a>
+          {NAV_LINKS && (
           <ul className="v3-nav-routes">
-            <li>
-              <a href="#hero" aria-label="Joe — back to top" className="v3-nav-logo">
-                <NavMark bind={progress} play={phase !== 'pre'} onBuilt={() => setPhase((p) => (p === 'logo' ? 'in' : p))} />
-              </a>
-            </li>
             <li>
               {NAV_L.map((n, i) => (
                 <a key={n.label} href={n.href} className="v3-nav-link v3-nav-enter" style={{ '--d': NAV_L.length - i } as CSSProperties}>
@@ -233,6 +181,11 @@ function TopBar() {
               ))}
             </li>
           </ul>
+          )}
+          <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="v3-nav-ham v3-nav-side v3-nav-enter" style={{ '--d': 3 } as CSSProperties}>
+            <span />
+            <span />
+          </button>
           {/*
            * ปุ่ม Resume (ref aardvarkbookclub.com .button-alt): สองแผ่น ข้อความ + ลูกศร — ชี้แล้วเอียงสวนกันแล้วดีดกลับ
            * พื้นพองนิด ตัวอักษรยุบเป็นคลื่นซ้ายไปขวา · ดู .v3-cta-* ใน portfolio2026final.css
@@ -286,18 +239,7 @@ function TopBar() {
           </button>
           <Logo width={80} height={28} color="var(--v3-orange)" className="block" />
         </div>
-        <ul className="mt-[clamp(28px,4svh,48px)] flex flex-col gap-[clamp(8px,1.4svh,16px)]">
-          {SECTION_LINKS.map((n) => (
-            <li key={n.id}>
-              <a href={`#${n.id}`} onClick={() => setOpen(false)} className="group flex cursor-pointer items-center justify-between py-[4px] text-[clamp(22px,2vw,28px)] font-medium tracking-[-0.01em]">
-                {n.label}
-                <span className="grid size-[32px] place-items-center rounded-full bg-[#1d2433] text-white transition-colors duration-200 group-hover:bg-[var(--v3-orange)]">
-                  <Chevron />
-                </span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        {/* รายการจอในเมนูถอดออก — หน้าเหลือจอเดียว (single landing page 2026-12-19) */}
         <div className="mt-auto grid grid-cols-2 gap-y-[14px] border-t border-[#1d2433]/12 pt-[clamp(20px,3svh,32px)] text-[15px]">
           <a href={SITE.resumeUrl} target="_blank" rel="noreferrer" className="flex cursor-pointer items-center gap-[8px] hover:text-[var(--v3-orange)]">
             Resume <Chevron />
@@ -353,10 +295,11 @@ function LogoShapes({ flower }: { flower?: React.Ref<SVGGElement> }) {
   return (
     <g className="v3p-slide">
       {/* J: ตัวถังหล่นลงมา · mask อยู่ที่กลุ่มแม่ ไม่ขยับตามตัวถัง */}
-      <g mask="url(#v3p-j)">
+      {/* v3p-j / v3p-flower: ตัวจับท่าทักทายตอน hover (ทั้งกลุ่ม — mask ขยับตามกลุ่ม ตะขอกับมุมไม่หลุดจากตัว) */}
+      <g className="v3p-j" mask="url(#v3p-j)">
         <path className="v3p-j-body" d="M0 0H81V43.5C81 65.8675 62.8675 84 40.5 84V84C18.1325 84 0 65.8675 0 43.5V0Z" />
       </g>
-      <g ref={flower}>
+      <g ref={flower} className="v3p-flower">
         <g className="v3-logo-bloom">
           {PETALS.map((p, i) => (
             /* ไม่ใส่ transform ในมาร์กอัป — gsap อ่าน rotate(…) เดิมเป็นออฟเซ็ตค้าง กลีบจะเคลื่อนไปผิดที่ มุมกลีบเซ็ตใน effect */
@@ -390,6 +333,20 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
   const root = useRef<SVGSVGElement>(null)
   const built = useRef(onBuilt)
   built.current = onBuilt
+  /*
+   * ท่าทักทายตอนเมาส์ชี้ (Joe 2026-12-17 — เดิมเล่นท่าโผล่ซ้ำ โลโก้หายวับก่อน ดูไม่ต่อ):
+   * เริ่มและจบที่โลโก้เต็มคำ แต่ละตัวทำท่าประจำตัวจากท่าโผล่ ไล่ซ้ายไปขวา
+   * J เด้งขึ้นแล้วยุบลงที่เดิม → ดอก (O) บิดครึ่งรอบพร้อมพองนิด → ปาก E หุบ-อ้าสองที ("hi")
+   * ไม่เล่นระหว่างท่าโผล่ยังไม่จบ หรือท่าทักทายเดิมยังเล่นอยู่
+   */
+  const appear = useRef<gsap.core.Timeline | null>(null)
+  const hi = useRef<gsap.core.Timeline | null>(null)
+  const greet = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse') return
+    const tl = hi.current
+    if (!tl || tl.isActive() || appear.current?.isActive()) return
+    tl.restart()
+  }
 
   useEffect(() => {
     bind.current = (p) => {
@@ -456,12 +413,35 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
       tl.to('.v3p-j-body', { y: 0, duration: 1.74, ease: 'power2.inOut' }, 0.87)
       tl.to('.v3p-j-corner', { scale: 1, duration: 1.45, ease: 'power2.inOut' }, 1.43)
       tl.to('.v3p-j-hook', { scale: 1, duration: 1.4, ease: 'power2.inOut' }, 1.6)
+      appear.current = tl
+
+      /* ท่าทักทาย (hover) — จุดหมุน: J ที่ฐานตัว · ดอกที่กลางตัว O */
+      gsap.set('.v3p-j', { svgOrigin: '40.5 84' })
+      gsap.set('.v3p-flower', { svgOrigin: '122 42' })
+      const h = gsap.timeline({ paused: true })
+      // J: เด้งขึ้น หล่นลง ยุบนิดแล้วดีดคืน
+      h.to('.v3p-j', { y: -10, duration: 0.18, ease: 'power2.out' }, 0) // viewBox บนสุด −10 · svg ตัดล้น
+      h.to('.v3p-j', { y: 0, duration: 0.16, ease: 'power2.in' }, 0.18)
+      h.to('.v3p-j', { scaleX: 1.08, scaleY: 0.86, duration: 0.08, ease: 'power1.out' }, 0.34)
+      h.to('.v3p-j', { scaleX: 1, scaleY: 1, duration: 0.35, ease: 'back.out(3)' }, 0.42)
+      // O: บิดครึ่งรอบ พองแล้วคืน · กลีบเกือบสมมาตรครึ่งรอบ ตั้งกลับ 0 ตอนจบ (ต่างไม่ถึงครึ่งพิกเซล)
+      h.to('.v3p-flower', { rotation: 180, duration: 0.62, ease: 'back.out(1.7)' }, 0.14)
+      h.to('.v3p-flower', { scale: 1.18, duration: 0.15, ease: 'power2.out' }, 0.14)
+      h.to('.v3p-flower', { scale: 1, duration: 0.35, ease: 'power2.inOut' }, 0.29)
+      h.set('.v3p-flower', { rotation: 0 }, 0.8)
+      // E: ปากหุบ-อ้าสองที (yoyo จำนวนคู่ — จบที่ปากอ้าเหมือนเดิม)
+      h.to('.v3p-e-opening', { x: 46, duration: 0.1, ease: 'power2.in', yoyo: true, repeat: 3 }, 0.3)
+      hi.current = h
     }, el)
-    return () => ctx.revert()
+    return () => {
+      appear.current = null
+      hi.current = null
+      ctx.revert()
+    }
   }, [play])
 
   return (
-    <svg ref={root} width={64} height={26} viewBox="-10 -10 259 104" className="v3-logo block" role="img" aria-label="Joe">
+    <svg ref={root} width={74} height={30} viewBox="-10 -10 259 104" className="v3-logo block" role="img" aria-label="Joe" onPointerEnter={greet}>
       <defs>
         <mask id="v3p-j" maskUnits="userSpaceOnUse" x="-10" y="-10" width="259" height="104">
           <rect x="-10" y="-10" width="259" height="104" fill="white" />
@@ -505,13 +485,225 @@ function NavMark({ bind, play, onBuilt }: { bind: React.RefObject<((p: number) =
       bind.current = null
     }
   }, [bind])
+  /*
+   * กดโลโก้ (Joe 2026-12-17) — สุ่มทุกครั้งว่าได้ท่าไหน (COIN_SPIN_CHANCE):
+   *   หมุนเหรียญ: หมุน 3 มิติรอบแกนตั้ง 1–3 รอบ ทิศสุ่ม ค่อย ๆ ช้าลงจนหยุดหน้าตรง
+   *     ความหนาเหรียญ = สำเนาโลโก้ซ้อนถอยหลังทีละนิด (โผล่เฉพาะตอนหมุน) — ตอนตะแคงเห็นเป็นสันเหรียญ ไม่หายแบน
+   *   แตกเป็น ASCII เฉพาะจุดที่กด: ช่องของโลโก้รอบจุดกด (รัศมี MELT.R) กลายเป็นตัวอักษรกระเด็นออกจากจุดกด
+   *     ส่วนอื่นของโลโก้ยังทึบอยู่ · ครู่หนึ่งแรงแม่เหล็กเริ่มดูด แรงขึ้นเรื่อย ๆ ตัวอักษรเร่งกลับเข้าช่องเดิม
+   *     ถึงช่องไหนช่องนั้นทึบกลับ · กดซ้ำระหว่างนั้น = แตกเพิ่มตรงจุดใหม่
+   *     ทำบนผ้าใบ: วาดโลโก้ทึบ เจาะช่องที่ตัวอักษรยังไม่กลับ แล้ววาดตัวอักษรที่ลอยอยู่ (SVG จริงซ่อนไว้จนทุกตัวกลับครบ)
+   * กดระหว่างเหรียญยังหมุนไม่จบ = ไม่ทำอะไร
+   */
+  const coin = useRef<HTMLSpanElement>(null)
+  const meltCv = useRef<HTMLCanvasElement>(null)
+  const raf = useRef(0)
+  const bits = useRef(new Map<number, Bit>())
+  const spin = (el: HTMLSpanElement) => {
+    const dir = Math.random() < 0.5 ? -1 : 1
+    const turns = 1 + Math.floor(Math.random() * 3)
+    el.classList.add('is-spinning')
+    gsap.to(el, {
+      rotationY: dir * 360 * turns,
+      duration: 1 + 0.5 * turns,
+      ease: 'power3.out',
+      overwrite: true,
+      onComplete: () => {
+        gsap.set(el, { rotationY: 0 })
+        el.classList.remove('is-spinning')
+      },
+    })
+  }
+  const burst = (el: HTMLSpanElement, e: React.MouseEvent) => {
+    const cv = meltCv.current
+    const svg = el.querySelector<SVGSVGElement>('svg.v3-logo')
+    const g = cv?.getContext('2d')
+    if (!cv || !svg || !g) return
+    const { W, H, PAD, CELL, R } = MELT
+    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    const map = bits.current
+    const running = map.size > 0
+    const color = getComputedStyle(svg).fill || '#fff'
+    const solid = running ? null : logoSolid(W, H, dpr, color)
+    const mask = logoMask(W, H)
+    /* จุดกดในพิกัดโลโก้ (px) · กดด้วยคีย์บอร์ด (ไม่มีพิกัด) = กลางโลโก้ */
+    const r = svg.getBoundingClientRect()
+    const cx = e.detail === 0 ? W / 2 : ((e.clientX - r.left) * W) / r.width
+    const cy = e.detail === 0 ? H / 2 : ((e.clientY - r.top) * H) / r.height
+    const now = performance.now() / 1000
+    const cols = Math.ceil(W / CELL)
+    for (let row = 0; row * CELL < H; row++)
+      for (let col = 0; col < cols; col++) {
+        const hx = (col + 0.5) * CELL
+        const hy = (row + 0.5) * CELL
+        if (hx >= W || hy >= H || !mask[Math.floor(hy) * W + Math.floor(hx)]) continue
+        const d = Math.hypot(hx - cx, hy - cy)
+        if (d > R) continue
+        const cell = row * cols + col
+        let b = map.get(cell)
+        if (!b) {
+          b = { col, row, hx, hy, x: hx, y: hy, vx: 0, vy: 0, t0: now, c: pickGlyph(), home: false }
+          map.set(cell, b)
+        }
+        /* กระเด็นออกจากจุดกด ใกล้จุดกดแรงกว่า · มุมเพี้ยนนิดให้ไม่เป็นวงเป๊ะ */
+        const a = (d < 0.5 ? Math.random() * Math.PI * 2 : Math.atan2(hy - cy, hx - cx)) + (Math.random() - 0.5) * 0.9
+        const sp = (0.45 + (1 - d / R)) * 150 + Math.random() * 60
+        b.vx += Math.cos(a) * sp
+        b.vy += Math.sin(a) * sp
+        b.t0 = now
+        b.home = false
+      }
+    if (running || map.size === 0) return
+    cv.width = (W + PAD * 2) * dpr
+    cv.height = (H + PAD * 2) * dpr
+    cv.style.width = `${W + PAD * 2}px`
+    cv.style.height = `${H + PAD * 2}px`
+    cv.style.left = `${-PAD}px`
+    cv.style.top = `${-PAD}px`
+    svg.style.visibility = 'hidden'
+    cv.style.visibility = 'visible'
+    let last = now
+    let lastScramble = 0
+    const step = (ms: number) => {
+      const t = ms / 1000
+      const dt = Math.min(1 / 30, Math.max(0, t - last))
+      last = t
+      const scramble = t - lastScramble > 0.06
+      if (scramble) lastScramble = t
+      let flying = 0
+      for (const b of map.values()) {
+        if (b.home) continue
+        const age = t - b.t0
+        if (age < MELT.MAG_AT) {
+          /* ลอยออกแล้วหน่วงลง */
+          const k = Math.exp(-5 * dt)
+          b.vx *= k
+          b.vy *= k
+        } else {
+          /* แม่เหล็ก: แรงดูดเข้าช่องเดิม โตขึ้นตามเวลา (ดูดช้าก่อนแล้วกระชาก) · หน่วงกันแกว่ง */
+          const m = age - MELT.MAG_AT
+          const k = Math.min(3000, 40 + 1400 * m * m)
+          b.vx += (b.hx - b.x) * k * dt
+          b.vy += (b.hy - b.y) * k * dt
+          const damp = Math.exp(-7 * dt)
+          b.vx *= damp
+          b.vy *= damp
+        }
+        b.x += b.vx * dt
+        b.y += b.vy * dt
+        const near = Math.hypot(b.hx - b.x, b.hy - b.y) < 0.6 && Math.hypot(b.vx, b.vy) < 40
+        if ((age > MELT.MAG_AT && near) || age > 2) {
+          b.home = true
+          b.x = b.hx
+          b.y = b.hy
+          b.vx = 0
+          b.vy = 0
+          continue
+        }
+        if (scramble && Math.random() < 0.4) b.c = pickGlyph()
+        flying++
+      }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      g.clearRect(0, 0, W + PAD * 2, H + PAD * 2)
+      if (solid) g.drawImage(solid, PAD, PAD, W, H)
+      for (const b of map.values()) if (!b.home) g.clearRect(PAD + b.col * CELL, PAD + b.row * CELL, CELL, CELL)
+      g.font = `700 ${CELL * 1.5}px ui-monospace, Menlo, Consolas, monospace`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillStyle = color
+      for (const b of map.values()) if (!b.home) g.fillText(b.c, PAD + b.x, PAD + b.y)
+      if (flying > 0) {
+        raf.current = requestAnimationFrame(step)
+        return
+      }
+      map.clear()
+      svg.style.visibility = ''
+      cv.style.visibility = 'hidden'
+    }
+    raf.current = requestAnimationFrame(step)
+  }
+  const press = (e: React.MouseEvent) => {
+    const el = coin.current
+    if (!el || el.classList.contains('is-spinning') || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (bits.current.size > 0 || Math.random() >= COIN_SPIN_CHANCE) burst(el, e)
+    else spin(el)
+  }
+  useEffect(() => {
+    const el = coin.current
+    const map = bits.current
+    return () => {
+      cancelAnimationFrame(raf.current)
+      map.clear()
+      if (el) gsap.killTweensOf(el)
+    }
+  }, [])
   return (
     <span className="v3-nav-mark">
-      <span className="v3-nav-mark-logo">
+      <span ref={coin} className="v3-nav-mark-logo v3-coin" onClick={press}>
+        <canvas ref={meltCv} className="v3-coin-melt" aria-hidden />
+        {Array.from({ length: COIN_LAYERS }, (_, i) => (
+          <svg key={i} width={74} height={30} viewBox="-10 -10 259 104" className={i === COIN_LAYERS - 1 ? 'v3-coin-edge v3-coin-back' : 'v3-coin-edge'} style={{ '--z': i + 1 } as CSSProperties} aria-hidden>
+            <LogoShapes />
+          </svg>
+        ))}
         <ProgressLogo bind={logo} play={play} onBuilt={onBuilt} />
       </span>
     </span>
   )
+}
+/** ชั้นสันเหรียญ (สำเนาโลโก้ซ้อนถอยหลัง — ดู .v3-coin-edge) */
+const COIN_LAYERS = 6
+/** โอกาสที่กดแล้วเหรียญหมุน (ที่เหลือ = แตกเป็น ASCII ตรงจุดกด) */
+const COIN_SPIN_CHANCE = 0.5
+/** แตก ASCII: ขนาดโลโก้ (px) · ขอบผ้าใบเผื่อตัวอักษรกระเด็น · ช่องตัวอักษร · รัศมีที่แตกรอบจุดกด · เวลาก่อนแม่เหล็กเริ่มดูด (วินาที) */
+const MELT = { W: 74, H: 30, PAD: 22, CELL: 4, R: 13, MAG_AT: 0.3 }
+const MELT_GLYPHS = '01#*+=<>/{}$%&@'
+const pickGlyph = () => MELT_GLYPHS[Math.floor(Math.random() * MELT_GLYPHS.length)]
+/** ตัวอักษรหนึ่งช่องที่แตกออก: ช่องเดิม (col,row / hx,hy) · ตำแหน่ง ความเร็ว · เวลาที่โดนกดล่าสุด · กลับถึงช่องแล้วหรือยัง */
+type Bit = { col: number; row: number; hx: number; hy: number; x: number; y: number; vx: number; vy: number; t0: number; c: string; home: boolean }
+/** วาดรูปโลโก้ (ท่าประกอบเสร็จ เหมือน LogoShapes) ลง g ที่ตั้ง transform เป็นพิกัด viewBox แล้ว ด้วย fillStyle ปัจจุบัน */
+function drawLogo(g: CanvasRenderingContext2D) {
+  g.fill(new Path2D('M0 0H81V43.5C81 65.8675 62.8675 84 40.5 84V84C18.1325 84 0 65.8675 0 43.5V0Z'))
+  g.globalCompositeOperation = 'destination-out'
+  g.fill(new Path2D('M31 30H55V48A12 12 0 0 1 31 48Z'))
+  g.fillRect(-10, -10, 42, 41)
+  g.globalCompositeOperation = 'source-over'
+  for (const p of PETALS) {
+    g.beginPath()
+    g.ellipse(p.cx, p.cy, p.rx, p.ry, (p.rot * Math.PI) / 180, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.fill(new Path2D('M174 2H232V81H174V61H162V22H174Z'))
+  g.globalCompositeOperation = 'destination-out'
+  g.beginPath()
+  g.roundRect(185, 22, 31, 10, 5)
+  g.fill()
+  g.fill(new Path2D('M190 51H239V61H190A5 5 0 0 1 190 51Z'))
+  g.globalCompositeOperation = 'source-over'
+  g.fillRect(231, 10, 8, 31.5)
+}
+/** ผ้าใบโลโก้ทึบสี color ขนาด w×h (px) ที่ความละเอียด dpr */
+function logoSolid(w: number, h: number, dpr: number, color: string) {
+  const c = document.createElement('canvas')
+  c.width = Math.round(w * dpr)
+  c.height = Math.round(h * dpr)
+  const g = c.getContext('2d')
+  if (!g) return c
+  const s = (w / 259) * dpr
+  g.setTransform(s, 0, 0, s, 10 * s, 10 * s)
+  g.fillStyle = color
+  drawLogo(g)
+  return c
+}
+/** รูปโลโก้เป็นช่องว่าง/เต็มรายพิกเซล (w×h) — ไว้เลือกช่องที่แตกเป็นตัวอักษร */
+function logoMask(w: number, h: number) {
+  const c = logoSolid(w, h, 1, '#000')
+  const g = c.getContext('2d')
+  const out = new Uint8Array(w * h)
+  if (!g) return out
+  const a = g.getImageData(0, 0, w, h).data
+  for (let i = 0; i < w * h; i++) out[i] = a[i * 4 + 3] > 110 ? 1 : 0
+  return out
 }
 
 function Chevron() {
@@ -519,37 +711,6 @@ function Chevron() {
     <svg viewBox="0 0 5 10" className="h-[9px] w-[5px]" fill="none" aria-hidden>
       <path d="m1 9 2.384-2.384a2.286 2.286 0 0 0 0-3.232L1 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
-  )
-}
-
-type ScreenProps = {
-  id: SectionId
-  /** สีพื้นของจอนี้ — ค่าเริ่มต้นคือน้ำเงินหลัก มีจอ Health ที่เป็นเขียว */
-  bg?: string
-  children: ReactNode
-}
-
-/** หนึ่งจอ = สูงเต็มวิวพอร์ต ตามแบบที่ทุกเฟรมสูง 1024 เท่ากันหมด */
-function Screen({ id, bg, children }: ScreenProps) {
-  return (
-    <section
-      id={id}
-      data-screen={id}
-      className="relative min-h-[100svh] w-full overflow-clip"
-      style={bg ? { background: bg } : undefined}
-    >
-      <div className="relative mx-auto h-full min-h-[100svh] w-full max-w-[1440px]">{children}</div>
-    </section>
-  )
-}
-
-/** หัวจอ: ป้ายกำกับหมวดที่ขอบซ้าย + หัวข้อใหญ่ */
-function ScreenHead({ eyebrow, title }: { eyebrow: string; title: string }) {
-  return (
-    <div className="absolute top-[161px] left-16 flex gap-[74px]">
-      <p className="v3-eyebrow pt-[6px]">{eyebrow}</p>
-      <h2 className="v3-h1 uppercase">{title}</h2>
-    </div>
   )
 }
 
@@ -652,6 +813,46 @@ const HERO_SOCIAL = [
   { name: 'LinkedIn', Icon: LinkedinIcon, href: SITE.linkedIn },
 ]
 
+/** มุมล่างของจอแรก — โซเชียล (ซ้าย) + บทบาท/ที่อยู่ (ขวา) · ghost = สำเนาเทาสำหรับชั้นดูดสี (ไม่มีลิงก์ ไม่รับเมาส์) */
+function HeroCorner({ ghost = false }: { ghost?: boolean }) {
+  return (
+    <>
+      {/**
+       * โซเชียล มุมซ้ายล่างของการ์ด (แบบ joespresso) — แนวเดียวกับปุ่มเมนู (☰) ด้านบน
+       *
+       * อยู่นอกกล่อง 1440 เพราะต้องชิดขอบการ์ด ไม่ใช่ขอบกล่องเนื้อหา — จอกว้างกว่า 1440 มันลอยเข้ามา
+       * ทับทางลาดในฉาก · ลิงก์จริงจาก config/site · GitHub ชุดเดียวกับหน้า /2026
+       */}
+      <ul className="v3-in v3-hero-social absolute bottom-[clamp(18px,4svh,40px)] left-[calc(var(--v3-frame-gap)+clamp(16px,1.8vw,36px))] z-20 m-0 flex list-none flex-col gap-[10px] p-0 [--v3-in-delay:1000ms]">
+        {HERO_SOCIAL.map(({ name, Icon, href }) => (
+          <li key={name}>
+            {ghost ? (
+              <span className="grid size-10 place-items-center text-[#808080]">
+                <Icon />
+              </span>
+            ) : (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={name}
+                className="pointer-events-auto grid size-10 cursor-pointer place-items-center rounded-full text-white transition-colors duration-200 hover:bg-white hover:text-black"
+              >
+                <Icon />
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
+      {/* บทบาท + ที่อยู่ ชิดมุมขวาล่างของจอ — อยู่นอกกล่องเนื้อหา 1440 (Joe 2026-12-05: ต้องชิดมุมขวาล่างเลย) */}
+      <p style={ghost ? { color: '#808080' } : undefined} className="v3-in v3-hero-based absolute right-[clamp(20px,2.6vw,40px)] bottom-[clamp(20px,4.4svh,44px)] z-20 m-0 text-right leading-snug [--v3-in-delay:1040ms]">
+        <span className="block text-[15px] font-semibold">UX/UI Designer</span>
+        <span className="block text-[13px] opacity-90">Based in Bangkok, Thailand</span>
+      </p>
+    </>
+  )
+}
+
 function LifeArt() {
   const [el, setEl] = useState<HTMLImageElement | null>(null)
   const live = useHeadlineArt(el, heroLife)
@@ -666,11 +867,6 @@ function LifeArt() {
   )
 }
 
-/** แผ่นเอียงที่ลอยหลังฉาก — ตำแหน่งเป็นสัดส่วนของจอ ไม่ใช่พิกเซลตายตัว */
-function Iso({ left, top }: { left: string; top: string }) {
-  return <span className="v3-iso" style={{ left, top }} aria-hidden />
-}
-
 /**
  * แผงจูนของฉาก newhero — หน้านี้ใช้ฉากเดียวกับ /new-hero จึงใช้แผงตัวเดียวกันได้เลย
  *
@@ -681,60 +877,14 @@ const CameraTuner = lazy(() =>
   import('@/newhero/CameraTuner').then((m) => ({ default: m.CameraTuner })),
 )
 
-
-/** ลำดับ section บนหน้า (บนลงล่าง) ที่ SectionSnap ใช้หาว่าอยู่จอไหนและจอถัดไปคืออะไร */
-/** จุดบนราว anchor (ขวา) — ข้าม what-i-do-windows (ช่วงต่อของ What I do ไม่ใช่จอใหม่) */
-const ANCHORS: AnchorSection[] = [
-  { id: 'hero', label: 'Intro' },
-  { id: 'what-i-do', label: 'What I do' },
-  { id: 'experiences', label: 'Experience' },
-  { id: 'works', label: 'Works' },
-  { id: 'health', label: 'Health' },
-  { id: 'stacks', label: 'Stacks' },
-]
-const SNAP_IDS = ['hero', 'what-i-do', 'what-i-do-windows', 'experiences', 'works', 'health', 'stacks'] as const
-/**
- * จุด snap กลางเรื่อง (จอที่เลื่อนเข้ามาใน section) — แทนหัวของ section
- * What I do: hero → "Hello, I'm Joe" พิมพ์ครบ (กลางช่วงค้างก่อนลบ) → "Here is what I do" พิมพ์ครบ แล้วเลื่อนอิสระ
- */
-const SNAP_STOPS: SnapStops = {
-  /* ทักทายครบ → ฟองเป็นสวิตช์ฝั่ง Developer → ไถลไปฝั่ง Designer (hero/BubbleTraveler) → "What I do best" ครบ · หน่วยจอที่เลื่อนจริง (rawOf) */
-  'what-i-do': [
-    rawOf((endOf(BEAT.greet) + BEAT.erase[0]) / 2),
-    ROLE_HOLD_RAW + ROLE_HOLD.len * 0.3,
-    ROLE_HOLD_RAW + ROLE_HOLD.len * 0.7,
-    rawOf(endOf(BEAT.line2)),
-  ],
-}
-
 export function Portfolio2026FinalPage() {
-  const [onHero, setOnHero] = useState(true)
-  /** สปแลชส่งไม้ต่อแล้ว — ชิ้นส่วนของจอแรกไถลขึ้นมาเข้าที่ */
-  /* แถบบนเล่นท่าโผล่หลังม่านโหลดถอดจริง ไม่ใช่ตอนเริ่มมอร์ฟ — ไม่งั้นโลโก้ประกอบเสร็จอยู่ใต้ม่าน */
-  /** ฉากสามมิติพังอยู่หรือเปล่า — คุมจากช่องแชทในหัวเรื่อง */
   /** โหมดคอมเมนต์ (เคอร์เซอร์เป็นหมุดทั้งจอแรก) + ตำแหน่งที่ปักช่องพิมพ์ไว้ */
   const [commenting, setCommenting] = useState(false)
-  /**
-   * จอแรกไม่มีเคอร์เซอร์ 3D แล้ว (Joe 2026-12-05) — หมุดในฉากปิด (tuner cu: 0) และไม่มีจุดจอดของจอแรก
-   * การเดินทางของมันเริ่มที่จุดจอดของ section ถัดไป
-   */
   const [pin, setPin] = useState<{ x: number; y: number } | null>(null)
-  /** โหมดของจอแล็ปท็อปในฉาก — สลับจาก toolbar (design = ซิมมือถือ, dev = โค้ด) */
   const rootRef = useRef<HTMLDivElement>(null)
-  /** แผ่นจอแรกที่ตรึงไว้ — ซ่อนทีเดียวตอนม่านเมฆขาวทึบ ไม่งั้นมันค้างอยู่ใต้จอถัดไปตลอดหน้า */
-  const pinRef = useRef<HTMLDivElement>(null)
-  /** กรอบการ์ดที่ครอบฉาก 3D — กางออกเต็มจอตอนเลื่อนพ้นจอแรก */
+  /** กรอบการ์ดที่ครอบฉาก 3D — ฉากอ่านความสูงเต็มของมัน (heroView.fullH) */
   const frameRef = useRef<HTMLDivElement>(null)
-  /** บล็อกตัวหนังสือของจอแรก — จางออกตอนฉากเริ่มไหล (เขียน style ตรง ๆ ไม่ผ่าน state) */
-  const copyRef = useRef<HTMLDivElement>(null)
 
-
-  /**
-   * ราวซ้ายไม่มีในจอแรกตามแบบ จึงต้องรู้แค่ว่า "ยังอยู่จอแรกอยู่ไหม"
-   *
-   * เฝ้าเฉพาะ #hero ด้วย IntersectionObserver — เฝ้าทุกจอไม่ได้ผล เพราะจอ What I Do
-   * สูง 520vh จึงไม่มีทางเห็นถึงครึ่งหนึ่งของตัวเอง ราวเลยไม่เคยโผล่
-   */
   // Esc = เลิกโหมดคอมเมนต์ (เหมือนเครื่องมือใน Figma) ผูกไว้เฉพาะตอนอยู่ในโหมด
   useEffect(() => {
     if (!commenting) return
@@ -748,87 +898,15 @@ export function Portfolio2026FinalPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [commenting])
 
-  /**
-   * จอแรกเลื่อนออกแบบพารัลแลกซ์ — แต่ทำ "ในฉาก" ไม่ใช่เลื่อนตัวแคนวาส
-   *
-   * เคยเลื่อนตัวแคนวาสขึ้นช้ากว่าหน้า ผลคือขอบล่างของแคนวาสลอยขึ้นมากลางจอ เห็นเป็นเส้น
-   * ตัดขวางที่ริบบิ้นถูกตัดจบดื้อ ๆ แล้วสีก็ไม่ต่อกัน (พื้นฉากไล่จบเข้มกว่าพื้นจอถัดไป)
-   * — แคนวาสจึงอยู่นิ่งเต็มจอเหมือนเดิม แล้วส่งความคืบหน้าเข้าไปให้กล้องขยับแทน
-   * ของในฉากอยู่คนละระยะลึกอยู่แล้ว กล้องขยับนิดเดียวก็ได้พารัลแลกซ์จริงมาฟรี ๆ
-   * (ดู CameraRig ใน newhero/NewHeroScene.jsx และ newhero/scrolly.js)
-   *
-   * เหลือชั้นตัวหนังสือที่ยังเลื่อนใน DOM — มันคือชั้นที่อยู่ใกล้สุด จึงต้องไปเร็วกว่าเพื่อน
-   *
-   * เขียน transform ลง DOM ตรง ๆ ไม่ผ่าน state: ค่านี้เปลี่ยนทุกเฟรมที่เลื่อน ถ้าเป็น state
-   * หน้าทั้งหน้า (รวมแคนวาส 3D) จะ re-render ตามการเลื่อน อ่านค่าใน rAF ครั้งเดียวต่อเฟรม
-   * ไม่ใช่ทุก event ของ scroll ซึ่งยิงถี่กว่าเฟรม
-   */
+  /* หน้าเดียวไม่มีการเลื่อน — เหลือแค่บอกฉากว่ากรอบสูงเท่าไร (วัดใหม่ตอนเปลี่ยนขนาดจอ) */
   useEffect(() => {
-    const sec = document.getElementById('hero')
-    if (!sec) return
-    let raf = 0
-    /** จอแรกเป็นเจ้าของค่า cursorShow อยู่ไหม (ดูท้ายลูป) */
-    let heroOwnsCursor = true
-    const read = () => {
-      raf = 0
-      const r = sec.getBoundingClientRect()
-      const vh = Math.max(1, window.innerHeight)
-      const y = Math.max(0, -r.top)
-      const sv = y / vh
-      const p = Math.min(1, sv)
-      setCruise(p)
-      setOnHero(sv < WIPE_FULL)
-      /**
-       * ม่านขาวทึบแล้วก็ปิดจอแรกทิ้งทั้งแผ่น — มันถูกตรึงแบบ fixed จะค้างอยู่ใต้จอถัด ๆ ไป
-       * ตลอดหน้าถ้าไม่ปิด และการสลับเกิดใต้ม่าน ผู้ชมจึงไม่เห็นจังหวะที่มันหาย
-       */
-      const gone = sv >= WIPE_FULL ? 'hidden' : ''
-      const pinEl = pinRef.current
-      if (pinEl) pinEl.style.visibility = gone
-      // ถูกบังมิดแล้ว ไม่มีใครเห็นฉากข้างหลัง — สั่งหยุดวาด
-      setSceneOn(sv < WIPE_FULL + 0.05)
-      const frame = frameRef.current
-      if (frame) {
-        frame.style.visibility = gone
-        heroView.fullH = frame.clientHeight
-        // กางเสร็จก่อนเมฆถมเต็ม ฉากจึงเต็มจอตอนที่ยังเห็นมันอยู่ ไม่ใช่กางตอนถูกบังไปแล้ว
-        const o = Math.min(1, y / (vh * 0.55))
-        frame.style.setProperty('--v3-frame-open', (o * o * (3 - 2 * o)).toFixed(4))
-      }
-      const copy = copyRef.current
-      if (copy) {
-        copy.style.transform = `translate3d(0, ${(-y * 0.16).toFixed(1)}px, 0)`
-        /**
-         * จางออกหลังจังหวะเคอร์เซอร์จบ ไม่ใช่ตอนเริ่มเลื่อน
-         *
-         * เคอร์เซอร์นำสายตากวาดผ่านหัวเรื่องแล้วดูดตัวอักษรให้ไหวตาม (ดู cursorguide/) —
-         * ถ้าหัวเรื่องจางไปก่อน มันก็กวาดผ่านที่ว่าง เลยต้องค้างไว้จนพ้นจังหวะนั้น
-         * แล้วจึงจางให้ทันก่อนม่านเมฆเริ่มถมที่ 0.46 (CloudWipe: WIPE_AT)
-         */
-        const f = Math.min(1, Math.max(0, (p - 0.42) / 0.16))
-        copy.style.opacity = String(1 - f * f * (3 - 2 * f))
-      }
-      /**
-       * จอแรกไม่โชว์เคอร์เซอร์ 3D — ปิดไว้ทั้งช่วงของมัน แล้วปล่อยให้จอถัดไปเป็นเจ้าของค่านี้
-       * (เขียนต่อหลังพ้นจอแรกจะแย่งกับจอ About ทุกเฟรม จึงปิดครั้งเดียวตอนพ้น)
-       */
-      if (sv < WIPE_FULL || heroOwnsCursor) {
-        heroOwnsCursor = sv < WIPE_FULL
-        cursorShow.v = 0
-        cursorWake.fn()
-      }
+    const measure = () => {
+      if (frameRef.current) heroView.fullH = frameRef.current.clientHeight
     }
-    const on = () => {
-      if (!raf) raf = requestAnimationFrame(read)
-    }
-    window.addEventListener('scroll', on, { passive: true })
-    window.addEventListener('resize', on)
-    read()
+    measure()
+    window.addEventListener('resize', measure)
     return () => {
-      window.removeEventListener('scroll', on)
-      window.removeEventListener('resize', on)
-      if (raf) cancelAnimationFrame(raf)
-      setCruise(0)
+      window.removeEventListener('resize', measure)
       heroView.fullH = 0
     }
   }, [])
@@ -836,34 +914,12 @@ export function Portfolio2026FinalPage() {
   return (
     <div ref={rootRef} className="v3 relative w-full">
       <EnteredClass target={rootRef} />
-      {/* ด่านโหลด — บังไว้จนไฟล์ของหน้าครบและฉากวาดได้จริง (ดู ./Final2026Gate) */}
+      {/* ด่านโหลด — บังไว้จนไฟล์ของจอแรกครบและฉากวาดได้จริง (ดู ./Final2026Gate) */}
       <Final2026Gate />
-      {/**
-       * ฉาก 3D เป็นชั้นตรึงเต็มวิวพอร์ต ไม่ได้อยู่ในกล่องของจอแรก
-       *
-       * ถ้าอยู่ในจอแรก (สูงวิวพอร์ตเดียว) พอเลื่อนพ้น ทุกอย่างในฉากถูกตัดจบที่ขอบกล่อง —
-       * เห็นเป็นเส้นคาดขวางจอที่ริบบิ้นถูกหั่นครึ่ง แล้วสีสองฝั่งก็ไม่ต่อกัน ตรึงไว้เต็มจอ
-       * แทน ฉากจึงไม่มีขอบให้เห็นเลย จอถัดไปเลื่อนมาทับมันเองตามลำดับการวาด
-       * (section ถัดไปเป็น positioned และอยู่หลังในเอกสาร จึงวาดทับชั้นนี้)
-       *
-       * รับเมาส์ไม่ได้ (pointer-events) ไม่งั้นมันจะกินคลิกของทั้งหน้าไปหมด
-       *
-       * ครอบด้วยการ์ดมุมมนแบบเดียวกับ .jp-hero-card ของ /joespresso: เว้นขอบแล้วตัดมุม
-       * ฉากจึงอ่านเป็น "จอในหน้า" ไม่ใช่พื้นหลังเต็มจอ
-       *
-       * แถบเมนูอยู่ *ใน* การ์ด (ตาม ref chuvakam.ru): การ์ดเว้นขอบเท่ากันสี่ด้านแล้วแถบ
-       * ลอยทับอยู่ข้างในที่ขอบบน — ของเดิมขอบบนการ์ดเริ่มใต้แถบ แถบจึงนั่งบนพื้นเทาของหน้า
-       *
-       * ตัวห่อไม่รับเมาส์ แต่แคนวาสรับ ([&_canvas]) — ช่องคอมมิตบนถนนสว่างตามเมาส์
-       * ซึ่งต้องได้ pointermove จริง ๆ ถึงจะรู้ว่าโดนช่องไหน ส่วนที่ว่างรอบการ์ดยังคลิกทะลุได้
-       */}
-      <div
-        ref={frameRef}
-        className="v3-scene-frame pointer-events-none [&_canvas]:pointer-events-auto"
-      >
+      {/* ฉาก 3D เป็นชั้นตรึงเต็มวิวพอร์ต ครอบด้วยการ์ดมุมมน — ตัวห่อไม่รับเมาส์ แต่แคนวาสรับ ([&_canvas]) */}
+      <div ref={frameRef} className="v3-scene-frame pointer-events-none [&_canvas]:pointer-events-auto">
         <Suspense fallback={null}>
-          {/* ผ้าใบสูงแค่จอ ไม่ใช่เต็มกรอบที่ยื่นเลยขอบล่าง — ท่อนนั้นไม่มีใครเห็น (ดู fullH ใน newhero/heroView)
-              ความสูงต้องเป็น style ไม่ใช่คลาส h-[100svh]: r3f ใส่ inline height: 100% ทับคลาส ผ้าใบเลยสูงเท่ากรอบ (1252px ที่จอ 1080) */}
+          {/* ความสูงต้องเป็น style ไม่ใช่คลาส h-[100svh]: r3f ใส่ inline height: 100% ทับคลาส */}
           <NewHeroScene className="absolute inset-x-0 top-0" style={{ height: '100svh' }} />
         </Suspense>
       </div>
@@ -874,302 +930,89 @@ export function Portfolio2026FinalPage() {
         </Suspense>
       )}
 
-      {/* ม่านเมฆ — ชั้นของตัวเองที่ตรึงเต็มจอและอยู่เหนือทุก section
-          เดิมอยู่ในชั้นฉากของจอแรก ซึ่งจอถัดไปเลื่อนขึ้นมาวาดทับ ม่านจึงถูกแซงหน้า
-          ตัวมันจางทิ้งเองเมื่อถมเต็ม (ดู WIPE_OUT ใน CloudWipe) จึงไม่บังจอถัดไป */}
-      <div className="pointer-events-none fixed inset-0" style={{ zIndex: 50 }} aria-hidden>
-        <CloudWipe />
-      </div>
-
-      {/* เคอร์เซอร์นำสายตา — ชั้นเดียวทั้งหน้า ต้องอยู่นอก section ทุกอัน ไม่งั้นข้ามจอไม่ได้ */}
-      <CursorGuideLayer />
       {/* เคอร์เซอร์ของผู้ชม: ลูกศร/มือขาว + ป้าย You แบบแอปทำงานร่วมกัน (ref plnty.app) */}
       <PlayerCursorAfterGate />
-      {/* เลื่อนลงจากจอสั้น = snap ไปหัว section ถัดไป (เรื่องเล่ายาวเลื่อนอิสระ — ดู components/SectionSnap) */}
-      <SectionSnap ids={SNAP_IDS} stops={SNAP_STOPS} />
-      <AnchorNav sections={ANCHORS} side="right" />
-
-      {/* ฟองคำพูดของหัวเรื่องเดินทางลงไปเปิด What I do — ชั้นเหนือม่านเมฆ (ดู BubbleTraveler) */}
-      <BubbleTraveler />
-      {/* งานที่เข้ามาไม่หยุด → พอร์ทัล → มือถือ — ต่อจาก "Here is what I do" ในฟองนั้น (ดู WorkStory) */}
-      <WorkStory />
-
       <TopBar />
-      {/* tooltip About me ย้ายไปอยู่กับเคอร์เซอร์ (components/PlayerCursor — ป้ายสไตล์เดียวกับ You) · คลิกตัวละคร = ไปหน้า About */}
+      {/* คลิกตัวละคร = ไปหน้า About */}
       <HeroAboutNav />
-      {/* ราวจุดนำสายตา (AnchorNav แบบ atlassian) ถอดออกจากหน้านี้ — เก็บไว้ใช้ในหน้ารายละเอียดงาน */}
 
-      {/* ── จอ 1: หัวเรื่อง ──────────────────────────────────────────────
-          โปร่งใส ไม่มีพื้นของตัวเอง — ฉากที่ตรึงไว้ข้างบนคือพื้นของจอนี้ จอแรกจึงไม่มีขอบ
-          ให้ตัดกับจอถัดไป เหลือแค่ตัวหนังสือที่เลื่อนออกเร็วกว่าฉาก (พารัลแลกซ์) */}
-      {/* จอแรกไม่กินเมาส์ทั้งจอ — ฉาก 3D อยู่ในชั้นตรึงที่อยู่ "หลัง" จอนี้ ถ้าจอนี้รับเมาส์
-          ทั้งกล่อง ถนนในฉากจะไม่มีวันรู้ว่าเมาส์ผ่าน (ช่องคอมมิตสว่างตามเมาส์)
-          ชิ้นที่ต้องกดได้ในจอนี้เปิด pointer-events ของตัวเองไว้แล้ว (ฟองคำพูด/ชั้นคอมเมนต์) */}
-      {/**
-       * จอแรกเป็น "ที่ว่างสำหรับเลื่อน" ล้วน ๆ ของจริงถูกตรึงแบบ fixed อยู่ข้างบน
-       *
-       *   0 → 0.18    เคอร์เซอร์ไถลไปมุมขวาสุด
-       *   0.18 → 0.42 กวาดเฉียงลงซ้ายผ่านหัวเรื่อง (ดูดตัวอักษรไปด้วย)
-       *   0.46 → 0.90 ม่านเมฆถมจนขาวทึบ แล้วจางส่งมอบที่ 0.90 → 0.98 (ดู CloudWipe)
-       *
-       * ความสูง = 90svh เท่ากับจังหวะพอดี ไม่ใช่ 100svh ขึ้นไป เพราะจอนี้ไม่ต้อง "ไถลออก"
-       * ขอบบนของจอถัดไปจึงมาถึงขอบบนจอที่ 0.90 = วินาทีที่ม่านขาวทึบพอดี การสลับฉาก
-       * เกิดใต้ม่าน ไม่มีใครเห็น
-       *
-       * เคยตรึงด้วย sticky ในกล่องที่สูงกว่าหนึ่งจอ: จอแรกต้องไถลขึ้นไปเต็มหนึ่งจอก่อนจอ
-       * ถัดไปจะเต็มจอ ระหว่างนั้นขอบขาวของจอถัดไปโผล่ขึ้นมาจากล่างตั้งแต่ยังไม่มีเมฆ และ
-       * ตอนม่านจาง จอแรกที่ยังไถลไม่พ้นก็โผล่กลับมาให้เห็นแถบหนึ่งด้านบน — เนียนไม่ได้
-       * ด้วยการขยับจังหวะ เพราะระยะไถลออกเท่ากับหนึ่งจอเสมอ
-       */}
-      <section id="hero" data-screen="hero" className="pointer-events-none relative h-[90svh] w-full">
-        {/* หมุดของเคอร์เซอร์นำสายตาในจอแรก — กล่องเปล่าไม่มีขนาดของตัวเอง มีไว้บอกตำแหน่ง
-            เท่านั้น (ดู cursorguide/) วางไว้แถวที่เคอร์เซอร์ในฉากเคยลอยอยู่ ข้างหัวเรื่อง */}
-        {/* แผ่นที่ถูกตรึง — fixed เต็มจอ และ z สูงกว่าจอถัด ๆ ไป (ซึ่งอยู่ระดับ auto)
-            จอถัดไปจึงเลื่อนเข้ามาอยู่ "ใต้" จอแรกโดยไม่โผล่ที่ขอบล่าง แล้วจอแรกถูกซ่อน
-            ทีเดียวตอนม่านเมฆขาวทึบ (ดู read() ด้านบน) — ต่ำกว่าแถบเมนู (z 30) ม่าน (z 50) และเคอร์เซอร์ (55) */}
-        <div ref={pinRef} id="hero-pin" className="fixed inset-x-0 top-0 z-20 h-[100svh]">
-        {/**
-         * โซเชียล มุมซ้ายล่างของการ์ด (แบบ joespresso) — แนวเดียวกับปุ่มเมนู (☰) ด้านบน
-         *
-         * อยู่นอกกล่อง 1440 เพราะต้องชิดขอบการ์ด ไม่ใช่ขอบกล่องเนื้อหา — จอกว้างกว่า 1440 มันลอยเข้ามา
-         * ทับทางลาดในฉาก · ลิงก์จริงจาก config/site · GitHub ชุดเดียวกับหน้า /2026
-         */}
-        <ul className="v3-in v3-hero-social absolute bottom-[clamp(18px,4svh,40px)] left-[calc(var(--v3-frame-gap)+clamp(16px,1.8vw,36px))] z-20 m-0 flex list-none flex-col gap-[10px] p-0 [--v3-in-delay:1200ms]">
-          {HERO_SOCIAL.map(({ name, Icon, href }) => (
-            <li key={name}>
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                aria-label={name}
-                className="pointer-events-auto grid size-10 cursor-pointer place-items-center rounded-full text-white/95 transition-colors duration-200 hover:bg-white hover:text-[#1d3f8f]"
+      {/* จอแรก = ทั้งหน้า สูงหนึ่งจอพอดี ไม่มีอะไรให้เลื่อน · ไม่กินเมาส์ทั้งจอ (ฉาก 3D ข้างหลังต้องได้ pointermove)
+          ชิ้นที่ต้องกดได้เปิด pointer-events ของตัวเอง (ฟองคำพูด/ชั้นคอมเมนต์) */}
+      <section id="hero" data-screen="hero" className="pointer-events-none relative h-[100svh] w-full">
+        <div id="hero-pin" className="fixed inset-x-0 top-0 z-20 h-[100svh]">
+          <div className="relative mx-auto h-full w-full max-w-[1440px]">
+            {/* ชั้นรับคลิกของโหมดคอมเมนต์ — คลุมทั้งจอแรก ปักหมุดตรงที่คลิก */}
+            {commenting && (
+              <div
+                className="v3-comment-cursor absolute inset-0 z-40 h-[100svh]"
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect()
+                  setPin({ x: e.clientX - box.left, y: e.clientY - box.top })
+                }}
               >
-                <Icon />
-              </a>
-            </li>
-          ))}
-        </ul>
-        <div className="relative mx-auto h-full w-full max-w-[1440px]">
-        {/* ชั้นรับคลิกของโหมดคอมเมนต์ — คลุมทั้งจอแรก ปักหมุดตรงที่คลิก
-            อยู่ต่ำกว่าเนื้อหา (z-0 ของ Screen) แต่สูงกว่าแคนวาส 3D ซึ่งไม่รับคลิกอยู่แล้ว */}
-        {commenting && (
-          <div
-            className="v3-comment-cursor absolute inset-0 z-40 h-[100svh]"
-            onClick={(e) => {
-              const box = e.currentTarget.getBoundingClientRect()
-              setPin({ x: e.clientX - box.left, y: e.clientY - box.top })
-            }}
-          >
-            {pin && (
-              <CommentPin
-                x={pin.x}
-                y={pin.y}
-                onSubmit={() => {
-                  setPin(null)
-                  setCommenting(false)
-                }}
-                onClose={() => setPin(null)}
-              />
+                {pin && (
+                  <CommentPin
+                    x={pin.x}
+                    y={pin.y}
+                    onSubmit={() => {
+                      setPin(null)
+                      setCommenting(false)
+                    }}
+                    onClose={() => setPin(null)}
+                  />
+                )}
+              </div>
             )}
+
+            {/* หัวเรื่องอยู่กลางแนวตั้ง (my-auto) ในคอลัมน์ขวา */}
+            <div className="v3-hero-copy pointer-events-none relative z-10 ml-auto flex h-[100svh] w-[min(46%,560px)] flex-col pt-[clamp(56px,8svh,100px)] pl-[clamp(24px,7.3vw,116px)] pr-[clamp(4px,0.4vw,8px)] pb-[clamp(24px,14svh,143px)] text-[var(--v3-hero-ink)]">
+              <Headline3DField active className="v3-hero-skew my-auto flex flex-col items-start gap-[clamp(12px,3.5svh,36px)]">
+                <Headline3D text="Bring your" className="v3-h1" />
+                {/* ฟองคำพูดอยู่ข้าง Ideas ในโฟลว์จริง — ขอบขวาของบรรทัดนี้จึงเป็นตัวฟอง */}
+                <div className="flex items-center gap-[clamp(10px,1.7vw,24px)]">
+                  <Headline3D text="Ideas" className="v3-h1" />
+                  {/* ปุ่มต้องอยู่เหนือชั้นรับคลิกของโหมดคอมเมนต์ ไม่งั้นกดปิดโหมดไม่ได้
+                      ถ่วงลงนิดหนึ่งให้กึ่งกลางฟองตรงกับกึ่งกลางตัวอักษรที่เห็น (margin ไม่ใช่ translate: ทรงสามมิติอ่านตำแหน่งจากผัง) */}
+                  <HeroBubble
+                    className="v3-in pointer-events-auto z-50 mt-[clamp(5px,1.1svh,13px)] [--v3-in-delay:530ms]"
+                    active={commenting}
+                    onToggle={() => {
+                      setPin(null)
+                      setCommenting((v) => !v)
+                    }}
+                  />
+                </div>
+                <div className="flex items-end gap-[clamp(10px,1.7vw,24px)]">
+                  <Headline3D text="to" className="v3-h1" />
+                  {/* คำว่า LIFE เป็นตัวอักษรที่ถูกวาดเป็นรูป ไม่ใช่ข้อความ */}
+                  <LifeArt />
+                </div>
+              </Headline3DField>
+            </div>
+
+            {/* โหมดคอมเมนต์เปิด/ปิดด้วยฟองคำพูดในฉาก ซึ่ง screen reader อ่านไม่ได้ — ปุ่มคู่นี้คือทางเดียวกันสำหรับคีย์บอร์ดกับ AT */}
+            <div className="sr-only">
+              <button type="button" onClick={() => setCommenting(false)}>
+                Move tool
+              </button>
+              <button type="button" onClick={() => setCommenting(true)}>
+                Comment tool
+              </button>
+            </div>
           </div>
-        )}
-
-        {/* จอแรกไหลตามความสูงจริงของวิวพอร์ต ไม่ใช่พิกัดตายตัวจากแบบ 1024
-            หัวเรื่องอยู่กลาง ประโยคปิดถูกดันลงไปติดล่างด้วย mt-auto */}
-        <div
-          ref={copyRef}
-          className="v3-hero-copy pointer-events-none relative z-10 ml-auto flex h-[100svh] w-[min(46%,560px)] flex-col pt-[clamp(56px,8svh,100px)] pl-[clamp(24px,7.3vw,116px)] pr-[clamp(4px,0.4vw,8px)] pb-[clamp(24px,14svh,143px)] text-[var(--v3-hero-ink)] will-change-transform">
-          {/* my-auto ไม่ใช่ justify-center — ประโยคปิดถูกตรึงไว้ล่างสุด ที่ว่างที่เหลือ
-              จึงต้องถูกแบ่งรอบหัวเรื่องเอง ไม่งั้นมันจะถูกดันไปชนแถบเมนูด้านบน */}
-          <Headline3DField
-            active={onHero}
-            className="v3-hero-skew my-auto flex flex-col items-start gap-[clamp(12px,3.5svh,36px)]"
-          >
-            <Headline3D text="Bring your" className="v3-h1" />
-            {/* ฟองคำพูดอยู่ข้าง Ideas ตามแบบ และอยู่ในโฟลว์จริง — ขอบขวาของบรรทัดนี้จึงเป็น
-                ตัวฟอง ไม่ใช่ตัวอักษร คำว่า Ideas เลยเยื้องเข้ามาจากแนวขวาเท่าความกว้างฟอง
-                ซึ่งเป็นการจัดวางแบบเดียวกับในแบบ */}
-            <div className="flex items-center gap-[clamp(10px,1.7vw,24px)]">
-              <Headline3D text="Ideas" className="v3-h1" />
-              {/* ปุ่มต้องอยู่เหนือชั้นรับคลิกของโหมดคอมเมนต์ ไม่งั้นกดปิดโหมดไม่ได้ */}
-              <HeroBubble
-                /* ถ่วงลงนิดหนึ่งให้กึ่งกลางฟองตรงกับกึ่งกลาง "ตัวอักษรที่เห็น" ไม่ใช่กึ่งกลาง
-                   กล่องบรรทัด — กล่องมี line-height 1 ตัวอักษรจึงกินพื้นที่ค่อนไปทางล่างของกล่อง
-                   ใช้ margin ไม่ใช่ translate: ทรงสามมิติของฟองอ่านตำแหน่งจากผัง */
-                className="v3-in pointer-events-auto z-50 mt-[clamp(5px,1.1svh,13px)] [--v3-in-delay:640ms]"
-                active={commenting}
-                onToggle={() => {
-                  setPin(null)
-                  setCommenting((v) => !v)
-                }}
-              />
-            </div>
-            <div className="flex items-end gap-[clamp(10px,1.7vw,24px)]">
-              <Headline3D text="to" className="v3-h1" />
-              {/* คำว่า LIFE เป็นตัวอักษรที่ถูกวาดเป็นรูป ไม่ใช่ข้อความ — ยกไฟล์มาจากแบบตรง ๆ */}
-              <LifeArt />
-            </div>
-          </Headline3DField>
-
-          {/* ประโยคปิดย้ายออกไปเป็นชั้นเล่าเรื่องตามการเลื่อน (ดู sections/hero/ScrollTell)
-              มันต้องค้างอยู่บนจอข้ามช่วงที่ม่านเมฆถม ซึ่งอยู่ในโฟลว์ของจอแรกไม่ได้ */}
         </div>
-
-
-        {/* ตัวชวนเลื่อน กลางล่างของจอแรก — โผล่ตามจังหวะเปิดตัว หลบทันทีที่เลื่อน */}
-        <ScrollMouse className="v3-in absolute inset-x-0 bottom-[clamp(20px,4.5svh,44px)] z-10 text-[var(--v3-hero-ink)] [--v3-in-delay:1100ms]" />
-
-        {/* โหมดคอมเมนต์เปิด/ปิดด้วยฟองคำพูดในฉาก ซึ่ง screen reader อ่านไม่ได้ —
-            ปุ่มคู่นี้คือทางเดียวกันในแบบที่คีย์บอร์ดกับ AT ใช้ได้จริง */}
-        <div className="sr-only">
-          <button type="button" onClick={() => setCommenting(false)}>
-            Move tool
-          </button>
-          <button type="button" onClick={() => setCommenting(true)}>
-            Comment tool
-          </button>
+        {/*
+          มุมล่างของจอแรก (โซเชียล · บทบาท) — สี invert ขาวดำ สองชั้นซ้อน:
+          1) ขาว mix-blend difference = กลับสีของข้างหลัง  2) สำเนาเทากลาง mix-blend saturation = ดูดสีออก → ดำบนพื้นสว่าง ขาวบนพื้นมืด
+          ทั้งสองเป็นชั้น fixed ของตัวเอง ไม่อยู่ใน #hero-pin (stacking context แยกจากฉาก 3D — ผสมกับฉากไม่ได้)
+        */}
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[100svh] mix-blend-difference">
+          <HeroCorner />
         </div>
-        </div>
-        {/* บทบาท + ที่อยู่ ชิดมุมขวาล่างของจอ — อยู่นอกกล่องเนื้อหา 1440 (Joe 2026-12-05: ต้องชิดมุมขวาล่างเลย) */}
-        <p className="v3-in v3-hero-based absolute right-[clamp(20px,2.6vw,40px)] bottom-[clamp(20px,4.4svh,44px)] z-20 m-0 text-right leading-snug [--v3-in-delay:1250ms]">
-          <span className="block text-[15px] font-semibold">UX/UI Designer</span>
-          <span className="block text-[13px] opacity-90">Based in Bangkok, Thailand</span>
-        </p>
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[100svh] mix-blend-saturation" aria-hidden>
+          <HeroCorner ghost />
         </div>
       </section>
-
-      {/* ริบบิ้น HELLO · AND · WELCOME ถอดออกชั่วคราวตามที่สั่ง — ตัวคอมโพเนนต์ยังอยู่ที่
-          sections/ribbonstory/OpenToWorkRibbon (และเวอร์ชันเครื่องบินลากป้ายที่
-          PlaneBannerScene.tsx) เอากลับมาโดย import แล้วใส่ <OpenToWorkRibbon /> ตรงนี้ */}
-
-      {/* ── จอ 2: สิ่งที่ทำ ───────────────────────────────────────────────
-          ตัวละครเป็นก้อนพิกเซลฟ้ากลางเฟรม (เงาจริงของริกที่ถูกหั่นเป็นตาราง) สกิลเป็นของ 3D
-          รอบขอบ ชี้อันไหนของชิ้นนั้นโตขึ้นและขึ้นคำอธิบาย — ดู sections/whatidopixel
-
-          เวอร์ชันก่อน ๆ ยังอยู่ทั้งหมด สลับกลับได้ที่ import บรรทัดเดียว (ทุกอันรับ prop id
-          ตัวเดียวกัน): sections/whatido ผังกระเบื้อง Figma (หน้า /2026 ยังใช้อยู่) ·
-          sections/whatidofog จอเล่าด้วยการเลื่อนผ่าหมอก · sections/whatidowedge ลิ่มสามลิ่ม */}
-      {/* ── ช่วงคั่น "ถาม AI" ถอดออกชั่วคราวตามที่สั่ง ──────────────────────
-          ตัวคอมโพเนนต์ยังอยู่ครบที่ sections/hero/ScrollTell (ประโยคปิดของจอแรกที่เล่าทีละ
-          ท่อนบนพื้นขาว พร้อมช่องพิมพ์ถาม AI และท่า genie ที่ดึงคำตอบออกมาเป็นหน้าต่าง)
-          เอากลับมาโดย import แล้วใส่ <ScrollTell /> ตรงนี้
-
-          ม่านเมฆไม่ได้หายไปด้วย: มันเป็นชั้นของตัวเองที่ระดับหน้าและเดินตามระยะเลื่อนเอง
-          (ดู WIPE_AT/WIPE_SPAN ใน components/CloudWipe) ช่วงคั่นนี้แค่ *เริ่ม* ที่ปลายของ
-          ม่านพอดี ไม่ได้เป็นคนสั่งมัน — จอ About จึงยังรับช่วงจากเมฆที่หุบเสร็จเหมือนเดิม */}
-
-      {/* จอ What I do = ฉากมือชูจอ (sections/handcompose) พร้อมจังหวะเปิดตัวตอนเลื่อนเข้าจอ
-          จอเดิม (ตัวละครในกรอบ + วงเล็บส้ม) ยังอยู่ที่ sections/whatidoscroll — สลับกลับได้ที่ import */}
-      <SkyStory id="what-i-do" />
-      {/* ปุ่มค้นหาในฟองคำพูดยืดตัวมาเป็นหน้าต่างพอร์ทัลของจอนี้ (ดู hero/MacWindow) */}
-      <WhatIDoCard id="what-i-do-windows" />
-
-      {/* ── จอ 3: ประสบการณ์ ───────────────────────────────────────────
-          พอร์ทัลเศษกระจกกระจายบนทุ่งฟ้า ตัวละครลอยออกมาทีละช่วงของไทม์ไลน์จริง
-          (ดู sections/portals) — อุโมงค์กระเบื้องตัวเดิมยังอยู่ที่ sections/tunnel
-          เปลี่ยน import กลับได้ถ้าจะสลับไปใช้ของเดิม */}
-      <ExperiencePortals id="experiences" />
-
-      {/* ── จอ 4: ผลงาน ──────────────────────────────────────────────────
-          เป็น section ที่ไหลจริง ไม่ใช่การ์ดสามใบที่ปักพิกัดสัมบูรณ์ไว้: ในแบบการ์ดใบที่สาม
-          เริ่มที่ x=1096 กว้าง 407 คือล้นขอบเฟรม 1440 ออกไป 63px ซึ่งจงใจให้เห็นว่ายังมีต่อ
-          ที่นี่จึงเป็นแถวที่เลื่อนได้ กว้างตามเนื้อหา แล้วปล่อยให้ใบท้ายเลยขอบเหมือนกัน
-          — พอจอแคบกว่า 1440 มันก็ยังอ่านได้ ไม่ใช่การ์ดหลุดออกไปเฉย ๆ */}
-      <Screen id="works">
-        <div className="flex h-[100svh] flex-col pt-[clamp(72px,16svh,161px)] pb-[clamp(16px,8svh,80px)]">
-          <div className="flex shrink-0 gap-[clamp(24px,5vw,74px)] px-[clamp(24px,4.4vw,64px)]">
-            <p className="v3-eyebrow pt-[6px]">WORKS</p>
-            <h2 className="v3-h1 uppercase">My Work</h2>
-          </div>
-
-          {/* items-center: ใบกลางสูงกว่าเพื่อนตามแบบ สองใบข้างจึงเยื้องลงเองโดยไม่ต้องตั้ง
-              margin-top ตายตัว (ค่า 62px ในแบบคือผลของการจัดกึ่งกลาง ไม่ใช่ระยะที่ตั้งใจ) */}
-          {/* ขนาดทุกอย่างในแถวนี้ผูกกับ "ความสูงจอ" ไม่ใช่ค่าตายตัวจากแบบ 1024: ระยะขอบ
-              ตัวอักษร และช่องว่างในการ์ดหดตามจอเตี้ย ไม่งั้นช่องภาพ (ตัวที่ยืดได้ตัวเดียว)
-              จะโดนบีบจนเหลือเป็นแถบบาง ๆ ก่อนอย่างอื่นเสมอ */}
-          <div className="mt-[clamp(16px,5svh,52px)] flex min-h-0 flex-1 items-center gap-[clamp(16px,2.8vw,40px)] overflow-x-auto px-[clamp(24px,14vw,202px)] pb-2">
-            <article className="flex h-[83%] w-[clamp(260px,28vw,407px)] shrink-0 flex-col rounded-[clamp(20px,4svh,40px)] bg-[var(--v3-blue-deep)] p-[clamp(20px,3.6svh,40px)]">
-              <h3
-                className="text-[clamp(15px,2.2svh,20px)] leading-normal"
-                style={{ fontFamily: 'var(--v3-display)' }}
-              >
-                HEALTH DASHBOARDS
-              </h3>
-              <div className="mt-[clamp(8px,1.6svh,16px)] flex flex-wrap gap-[clamp(8px,1.6svh,16px)]">
-                {['Data Visualization', 'UX/UI Design'].map((tag) => (
-                  <span
-                    key={tag}
-                    className="rounded-xl bg-white/10 px-[clamp(8px,1.2vw,12px)] py-[clamp(5px,1svh,8px)] text-[clamp(12px,1.8svh,16px)]"
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-              {/* ที่วางภาพงานจริง — ยังไม่มีในแบบ จึงเป็นช่องว่างที่ถูกกันไว้ ไม่ใช่ภาพหลอก
-                  min-h กันไม่ให้มันถูกบีบจนหายไปตอนจอเตี้ย */}
-              <div className="mt-[clamp(12px,3svh,32px)] min-h-[72px] flex-1 rounded-3xl bg-[var(--v3-grey)]" />
-              <p className="mt-[clamp(12px,3svh,32px)] text-[clamp(12px,1.8svh,16px)] leading-normal">
-                Transform over million data into actionable
-                <br />
-                insight for 200+ hospital in Thailand
-              </p>
-            </article>
-
-            {/* สองใบที่เหลือในแบบยังเป็นแผ่นเปล่า เนื้อหายังไม่ถูกออกแบบ — ปล่อยว่างตามนั้น */}
-            <div className="h-full w-[clamp(260px,28vw,407px)] shrink-0 rounded-[clamp(20px,4svh,40px)] bg-[var(--v3-grey)]" />
-            <div className="h-[83%] w-[clamp(260px,28vw,407px)] shrink-0 rounded-[clamp(20px,4svh,40px)] bg-[var(--v3-blue-deep)]" />
-          </div>
-        </div>
-      </Screen>
-
-      {/* ── จอ 5: งาน Health Dashboards ────────────────────────────────── */}
-      <Screen id="health" bg="var(--v3-green)">
-        <div className="absolute top-[161px] left-16 flex gap-[74px]">
-          <p className="v3-eyebrow pt-[6px]">WORKS</p>
-          <h2
-            className="text-[48px] leading-[1.1] uppercase"
-            style={{ fontFamily: 'var(--v3-display)' }}
-          >
-            Health
-            <br />
-            Dashboards
-          </h2>
-        </div>
-        <Iso left="819px" top="0px" />
-
-        <div className="absolute top-[299px] left-[202px] flex gap-[57px]">
-          <p className="v3-eyebrow shrink-0">OVERVIEW</p>
-          <p className="w-[462px] text-[16px] font-medium">
-            Designed national-scale health dashboards for 200+ hospitals in collaboration with the
-            Ministry of Public Health, transforming 1M+ health records into actionable insights.
-          </p>
-        </div>
-
-        <div className="absolute top-[487px] left-[202px] flex items-center gap-10">
-          {['Hospital Users', 'Hospital Users', 'Hospital Users'].map((label, i) => (
-            <div key={i} className="relative size-[124px]">
-              {/* วงกลมจาง ๆ ที่เป็นฉากหลังของตัวเลข ในแบบเป็นวงเดียวกันทั้งสามช่อง */}
-              <span className="absolute inset-0 rounded-full border border-white/40 bg-white/10" />
-              <div className="absolute top-20 left-[61px] rounded-xl bg-[var(--v3-green)] p-2 whitespace-nowrap">
-                <p
-                  className="text-[40px] leading-none uppercase"
-                  style={{ fontFamily: 'var(--v3-display)' }}
-                >
-                  200+
-                </p>
-                <p className="mt-4 text-[16px] font-medium">{label}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Screen>
-
-      {/* ── จอ 6: เครื่องมือ ────────────────────────────────────────────
-          แผงขาวในแบบยังว่าง เนื้อหาข้างในยังไม่ถูกออกแบบ */}
-      <Screen id="stacks">
-        <ScreenHead eyebrow="TOOLS" title="Stacks I used" />
-        <div className="absolute top-[301px] left-[202px] h-[638px] w-[1174px] rounded-3xl border border-[var(--v3-line)] bg-white" />
-      </Screen>
     </div>
   )
 }

@@ -1,4 +1,3 @@
-import { JOURNEY } from '@/data/journey'
 import heroBubble from '@/assets/v2final/hero-ideas-bubble.svg'
 import heroLife from '@/assets/v2final/hero-life.svg'
 import { preloadSceneAssets } from '@/lib/preloadAssets'
@@ -16,29 +15,18 @@ import { preloadSceneAssets } from '@/lib/preloadAssets'
  * รูปของไทม์ไลน์ดึงจาก JOURNEY เอง ไม่ได้พิมพ์ path ซ้ำ: เพิ่มช่วงใหม่ในข้อมูลแล้วด่านโหลด
  * รู้จักรูปของมันทันที ไม่ต้องมาแก้ที่นี่อีก
  */
-const JOURNEY_IMAGES = JOURNEY.flatMap((s) => [
-  ...(s.logos ?? []).map((l) => l.src),
-  ...(s.photo ? [s.photo.src] : []),
-])
-
+/* single landing page (Joe 2026-12-19): เหลือจอแรกจอเดียว — ด่านโหลดรอเฉพาะของจอแรก
+   ถอดออก: มือดินปั้น (Ship), เคอร์เซอร์ 3D (cursorguide), Open Runde JSON (ฟอง/วิดเจ็ต), พอร์เทรต, มือ adam, รูปไทม์ไลน์ (JOURNEY) */
 export const FINAL_ASSETS: readonly string[] = [
   /* ฉาก 3D ของจอแรก — ตัวละคร รองเท้า และแขน lumberjack (ดู joespresso/scene/Mascot) */
   '/mascot.glb',
-  '/models/stylized_cartoon_shoes.glb',
+  '/models/stylized_cartoon_shoes.min.glb',
   '/models/cartoon-lumberjack-arms.glb',
-  /* ลูกศรกับมือชี้ของเคอร์เซอร์นำสายตา (ดู newhero/Cursor) */
-  '/models/cursor-3d.glb',
   /* ฟอนต์ที่หัวเรื่องสามมิติปั้นเป็นทรง — ไม่ใช่ฟอนต์ของหน้า (ดู sections/hero/Headline3D) */
   '/fonts/momo-trust-display.json',
-  /* ตัวหนังสือ 3D ในฟอง/วิดเจ็ต (Open Runde — ดู sections/hero/BubbleTraveler) */
-  '/fonts/open-runde/open-runde-regular.json',
   /* งานลายเส้นในจอแรก โหลดด้วย SVGLoader แล้วอัดเป็นทรง */
   heroLife,
   heroBubble,
-  /* รูปพอร์เทรตของรอยสาด และมือของท่าปิดจอ "สิ่งที่ทำ" */
-  '/photos/joe-portrait.jpg',
-  '/art/adam-hand.png',
-  ...JOURNEY_IMAGES,
 ]
 
 /** ไฟล์ที่ต้องถอดรหัสเป็นบิตแมปให้เสร็จ ไม่ใช่แค่มีไบต์ในแคช */
@@ -65,9 +53,6 @@ const RASTER = /\.(png|jpe?g|webp|avif)$/i
  */
 const CHUNKS = [
   () => import('@/newhero/NewHeroScene'),
-  () => import('@/newhero/HeroRider'),
-  () => import('@/sections/whatidocard/CardStage'),
-  () => import('@/sections/whatidocard/SplashReveal'),
 ]
 
 export async function preloadFinalAssets() {

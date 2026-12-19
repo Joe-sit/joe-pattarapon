@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { startIntro } from '@/joespresso/intro'
-import { holdIntro, introGate, introSkip, releaseIntro } from '@/newhero/intro'
+import { INTRO_SPEED, holdIntro, introGate, introSkip, releaseIntro } from '@/newhero/intro'
 import { panelScreen } from '@/newhero/panelScreen'
 import { useNewHeroReady } from '@/newhero/ready'
 import { setGateOpen, setIntroDone } from '@/stores/intro'
@@ -48,21 +48,14 @@ import type { BlobRevealHandle } from '@/components/BlobReveal'
 /** วินาทีที่ยอมรอ ก่อนออกตัวทั้งที่ยังไม่ได้สัญญาณ — กันหน้าค้างถ้ามีอะไรพัง */
 const GIVE_UP_AFTER = 12000
 /** พักหลังโหลดเสร็จจริง (จุดเติมเต็มแล้ว) ก่อนเริ่มคลี่ (ms) */
-const READY_PAUSE = 1300
-/**
- * ก่อนคลี่: ตัวหนังสือ scramble แบบ AI decode ไล่ซ้ายไปขวา แล้วสลายเป็นจุด (ms) — จุดโหลดเด้งรับตอนตัวท้ายสลาย
- * SCR = ระยะเริ่มห่างต่อตัว · สุ่มนาน · ค้างเป็นจุดแล้วจาง
- */
-const SCR = { step: 20, mix: 280, dot: 170 }
-const SCR_GLYPHS = '!<>-_\\/[]{}=+*^?#01x%$'
-const LEAVE = 24 * SCR.step + SCR.mix + SCR.dot
+const READY_PAUSE = 300
 /**
  * ความคืบหน้ารวมของทุกด่านที่รอจริง (0–1) — ไม่ใช่แค่ไบต์ของไฟล์ฉาก ซึ่งครบตั้งแต่ต้นแล้วยังต้องรอคอมไพล์อีกนาน
  * น้ำหนัก: ดาวน์โหลดไฟล์ฉาก (ต่อเนื่อง) · ไฟล์ของหน้า · ฉากพร้อมวาด · อุ่น shader ทุกแคนวาส (ต่อเนื่อง) · หัวเรื่องปั้นครบ · บานฉายพิกัดได้
- * shown = ค่าที่จุดแสดง ไล่ตามค่าจริงนุ่ม ๆ ไม่เคยแซงหน้า ไม่ถอยหลัง · ThoughtLine อ่านจากที่นี่
+ * shown = ค่าที่จุดแสดง ไล่ตามค่าจริงนุ่ม ๆ ไม่เคยแซงหน้า ไม่ถอยหลัง
  */
 const LOAD_W = { bytes: 0.45, assets: 0.1, scene: 0.15, warm: 0.15, headline: 0.1, panels: 0.05 }
-const loadView = { shown: 0, fullAt: 0, suckAt: 0 }
+const loadView = { shown: 0, fullAt: 0 }
 /** ความยาวของการมอร์ฟทั้งท่อน (วินาที) */
 const MORPH = 1.6
 /** ช่องถัดไปออกตัวช้ากว่ากันเท่าไร — ไล่ซ้ายไปขวา */
@@ -75,19 +68,46 @@ const HOLD = 0.08
  */
 const SPILL = 0.5
 const spillAt = (i: number) => HOLD + i * STAGGER + 0.74 * 0.85
-/** จำนวนจุด — "..." ของการโหลด แล้วกลายเป็นบาน */
+/** จำนวนช่อง — แถบโหลดสามเส้น แล้วกลายเป็นบาน */
 const DOTS = 3
-/** ขนาดจุดและระยะห่าง (พิกเซล) */
-const DOT = 28
-const DOT_GAP = 18
 /**
- * สีเม็ด: ดำตอนรอ → แก้วขาวตอนคลี่ — บานดำทึบที่คลี่เต็มฟ้าหนักเกินไป จึงดำแค่ตอนเป็นจุด
- * สต็อปตามลำดับ: เนื้อแก้ว 3 สต็อป แล้วขอบ 2 สต็อป · [r,g,b,opacity]
+ * ขนาดเส้นและระยะห่าง (พิกเซล) — เส้นบางสามเส้น เติมจากซ้ายไปขวา (Joe 2026-12-19 "เปลี่ยนเป็นเส้นบาง ๆ 3 เส้น")
+ * เดิมเป็นกล่องมุมมน 28×28 ห่าง 18 (DOT_R 0.26 — ล้อบาน portal, Joe 2026-12-13)
  */
-/* ตอนรอเป็นฟ้าของ hero (บนสว่าง → ล่างน้ำเงินเข้ม) แทนดำ — ด่านโหลดอยู่ในโทนเดียวกับจอแรก */
-const GLASS_DARK = [[110, 176, 250, 1], [47, 107, 224, 1], [26, 72, 180, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
-const GLASS_LIGHT = [[255, 255, 255, 1], [238, 243, 249, 1], [207, 220, 238, 1], [255, 255, 255, 1], [143, 166, 198, 0.7]]
-/** สีกลับเป็นแก้วขาวภายในเท่านี้ของ MORPH แรก (≈0.3s) */
+const DOT_W = 36
+const DOT_H = 3
+const DOT_GAP = 10
+/** รัศมีมุม (สัดส่วนของด้านสั้น) — 0.5 = ปลายเส้นมนเต็ม */
+const DOT_R = 0.5
+/**
+ * เริ่มโหลด: กล่องเดียวกลางจอ แล้วไหลแยกเป็นสามกล่องแบบของเหลว (Joe 2026-12-13)
+ * ms ของนาฬิกาท่า (dt ตัดเพดาน — ดู split) · pop = กล่องเดียวพองขึ้น · at/len = ช่วงแยก · goo filter ให้เนื้อยืดเป็นคอคอดก่อนขาด
+ */
+const SPLIT = { pop: 260, at: 320, len: 1000 }
+/** ปิดท่าแยก (Joe 2026-12-19 "เอา 3 dot ไปเลยแต่แรก"): ขึ้นเป็นสามกล่องเต็มขนาดตั้งแต่เฟรมแรก ไม่มี goo · เปิดกลับ = true */
+const SPLIT_ON = false
+/** สปริงหน่วง 0 → 1 เกินนิดแล้วนิ่ง */
+const springOut = (u: number) => (u >= 1 ? 1 : 1 - Math.exp(-5.5 * u) * Math.cos(8.5 * u))
+/** ทางแยกของกล่องข้าง: ครึ่งแรกยืดออกช้า ๆ ยังติดเป็นเนื้อเดียว ครึ่งหลังขาดแล้วดีดเข้าที่ */
+const splitOut = (u: number) => (u < 0.5 ? 0.72 * inOutA(u / 0.5) : 0.72 + 0.28 * springOut((u - 0.5) / 0.5))
+function inOutA(x: number) {
+  const u = x < 0 ? 0 : x > 1 ? 1 : x
+  return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
+}
+/**
+ * สีเนื้อของช่อง — ฟ้าในหน้าต่าง portal ตลอดทาง (SKY_TOP #69c4ef / แถบล่าง #b4e2f7 ใน newhero/Landscape)
+ * Joe 2026-12-19: เส้นโหลด "สีฟ้าเดียวกับ sky in portal" แล้ว "ไม่เนียนตรงที่มันเป็นสีขาว" — เดิมคลี่เป็นแก้วขาวมีขอบ
+ * แล้วค่อยละลายเผยฟ้า = ฟ้า → ขาว → ฟ้า ตอนนี้เป็นฟ้าเดียวกับข้างในบานตั้งแต่เส้นจนละลาย ไม่มีสีอื่นคั่น
+ *
+ * ตอนรอ (GLASS_DARK): ไล่ทะแยงสามโทนของ SKY_TOP · ตอนคลี่ (GLASS_LIGHT): ไล่แนวตั้งแบบฟ้าในบาน (บน SKY_TOP → ล่าง #b4e2f7)
+ * สต็อปตามลำดับ: เนื้อ 3 สต็อป (offset 0 / 0.55 / 1) แล้วขอบ 2 สต็อป · [r,g,b,opacity] — ขอบไม่ได้วาดแล้ว (strokeWidth 0)
+ * ไม่ import จาก Landscape: ลาก three.js เข้าบันเดิลของด่านโหลด
+ */
+const GLASS_DARK = [[124, 205, 243, 1], [105, 196, 239, 1], [88, 184, 232, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
+const GLASS_LIGHT = [[105, 196, 239, 1], [105, 196, 239, 1], [180, 226, 247, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
+/** สีเริ่มของสต็อปเนื้อแก้ว (ตอนรอ) — มาร์กอัปอ่านจาก GLASS_DARK ชุดเดียวกับท่าคลี่ ไม่ใช่เลขซ้ำอีกที่ */
+const glassRgb = (k: number) => `rgb(${GLASS_DARK[k][0]},${GLASS_DARK[k][1]},${GLASS_DARK[k][2]})`
+/** สี/ทิศไล่ของเนื้อเปลี่ยนเป็นแบบฟ้าในบานภายในเท่านี้ของ MORPH แรก (≈0.3s) */
 const GLASS_TURN = 0.19
 /**
  * พื้นของด่าน = **ขาว** แล้วค่อยกลายเป็นท้องฟ้าของ hero
@@ -158,6 +178,20 @@ function dotCorners(r: Rect): Pt[] {
   ]
 }
 
+/**
+ * ทรงอุ่นเนื้อแก้ว (ดู RIM_WARM ใน JSX) — เส้นขนาดจริงของด่าน + ทรงนูนใหญ่แบบตอนคลี่เป็นบาน
+ * ขนาดสำคัญ: ทรงเล็กกับทรงใหญ่ GPU วาดคนละวิธี (คนละ pipeline) — ทรงใหญ่ไล่สีเกิดครั้งแรกตอนคลี่
+ */
+const RIM_WARM_LINE = roundPath(dotCorners({ x: 8, y: 8, w: DOT_W, h: DOT_H }), DOT_H * DOT_R)
+const RIM_WARM_BIG = (() => {
+  let d = ''
+  for (let k = 0; k < 48; k += 1) {
+    const a = (k / 48) * Math.PI * 2
+    d += `${k ? 'L' : 'M'}${(90 + 80 * Math.cos(a)).toFixed(1)},${(70 + 50 * Math.sin(a)).toFixed(1)}`
+  }
+  return `${d}Z`
+})()
+
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v)
 /** ไล่เข้า-ออกชุดเดียวกับที่ของในฉากใช้ — จังหวะการเคลื่อนเป็นภาษาเดียวกัน */
 const inOut = (x: number) => {
@@ -165,14 +199,16 @@ const inOut = (x: number) => {
   return u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2
 }
 
-/** ที่ยืนของจุดที่ i ตอนยังโหลด — แถวเดียวกลางจอ */
-function dotRect(i: number, d = DOT): Rect {
-  const span = DOTS * DOT + (DOTS - 1) * DOT_GAP
+/** ที่ยืนของเส้นที่ i ตอนยังโหลด — แถวเดียวกลางจอ · sw/sh = สเกลกว้าง/สูงรอบกลางช่อง */
+function dotRect(i: number, sw = 1, sh = 1): Rect {
+  const span = DOTS * DOT_W + (DOTS - 1) * DOT_GAP
+  const w = DOT_W * sw
+  const h = DOT_H * sh
   return {
-    x: window.innerWidth / 2 - span / 2 + i * (DOT + DOT_GAP) + (DOT - d) / 2,
-    y: window.innerHeight / 2 - d / 2,
-    w: d,
-    h: d,
+    x: window.innerWidth / 2 - span / 2 + i * (DOT_W + DOT_GAP) + (DOT_W - w) / 2,
+    y: window.innerHeight / 2 - h / 2,
+    w,
+    h,
   }
 }
 
@@ -201,9 +237,7 @@ export function Final2026Gate() {
   const sceneReady = useNewHeroReady()
   const [assetsReady, setAssetsReady] = useState(false)
   const [morphing, setMorphing] = useState(false)
-  /** ช่วงตัวหนังสือถูกดูดเข้าจุด (ระหว่างพักกับคลี่) */
-  const [leaving, setLeaving] = useState(false)
-  /** โหลดเสร็จจริงแล้ว — ค้างเป็น "Joe is ready to meet you" ครู่หนึ่ง (READY_PAUSE) ก่อนเริ่มคลี่ */
+  /** โหลดเสร็จจริงแล้ว — พักครู่หนึ่ง (READY_PAUSE) ก่อนเริ่มคลี่ */
   const [ready, setReady] = useState(false)
   const [gone, setGone] = useState(false)
   const veil = useRef<HTMLDivElement>(null)
@@ -213,13 +247,30 @@ export function Final2026Gate() {
   /** เม็ดแก้ว — ทรงเดียวกับรูบนม่าน วาดทับรูให้เห็นเป็นแก้วใสตอนรอ แล้วละลายเผยฉากจริงตอนคลี่ */
   const glass = useRef<(SVGPathElement | null)[]>([])
   const glassSvg = useRef<SVGSVGElement>(null)
-  /** สต็อปสีของเม็ด (ลำดับเดียวกับ GLASS_DARK) — ไล่ดำ → ขาวตอนเริ่มคลี่ */
+  /** สต็อปสีของเนื้อ (ลำดับเดียวกับ GLASS_DARK) — ไล่จากฟ้าของเส้นเป็นฟ้าในบานตอนเริ่มคลี่ · glassGrad = ทิศไล่ */
   const stops = useRef<(SVGStopElement | null)[]>([])
+  const glassGrad = useRef<SVGLinearGradientElement>(null)
   /** รูใสของแก้วแต่ละเม็ด (วงกลมขอบนุ่มในหน้ากาก) — แก้วละลายจากกลางบานออกไปหาขอบ ไม่จางทั้งแผ่น */
   const iris = useRef<(SVGCircleElement | null)[]>([])
   /** รางของจุด (เทาอ่อน) + กรอบตัดเนื้อแก้วจากล่างขึ้นตามความคืบหน้า — จุดเติมเต็มตามไบต์ที่โหลดได้จริง */
   const track = useRef<(SVGPathElement | null)[]>([])
   const fillClip = useRef<(SVGRectElement | null)[]>([])
+  /** กลุ่มกล่อง (ราง + แก้ว) — goo filter ตลอดท่ารอ ถอดตอนเริ่มคลี่ (ดู SPLIT) */
+  const goo = useRef<SVGGElement>(null)
+  /**
+   * นาฬิกาของท่าแยก — ช่วงแรกของหน้า main thread โหลดหนัก (เฟรมเว้นทีละหลายร้อย ms) นับ life ด้วย dt ที่ตัดเพดาน
+   * เฟรมช้าก็เดินทีละขั้น ไม่กระโดดข้ามท่า · at = life ตอนเริ่มแยก (-1 ยังไม่เริ่ม)
+   */
+  const split = useRef({ born: 0, last: 0, life: 0, at: -1 })
+  /**
+   * อุ่นหน้ากากละลาย (melt) ตั้งแต่ตอนรอ — นับเฟรมที่ใส่ไว้แล้ว · -1 = อุ่นเสร็จ
+   *
+   * ครั้งแรกที่เบราว์เซอร์วาดหน้ากาก SVG + วงไล่สีรัศมีของ melt มันคอมไพล์ pipeline ของตัววาด
+   * (Skia/Dawn ใน GPU process) ค้างทั้งจอ ~150ms — เดิมตกตรงตอนตัวละครเริ่มไถลออกจากบานพอดี
+   * (Joe 2026-12-19 "กระตุกตอน slide ออกมา") จึงวาดหน้ากากชุดเดียวกันไว้ไม่กี่เฟรมระหว่างโหลด
+   * ซึ่งเฟรมสะดุดอยู่แล้วและไม่มีอะไรเคลื่อนให้เห็น
+   */
+  const meltWarm = useRef(0)
   /**
    * ที่ยืนของช่องในเฟรมล่าสุดของท่ารอ — จุดตั้งต้นของการมอร์ฟ
    *
@@ -227,7 +278,7 @@ export function Final2026Gate() {
    * ขนาดฐาน เฟรมแรกของท่าจะกระตุกกลับมาที่ขนาดฐานก่อนแล้วค่อยออกตัว
    */
   const at = useRef<Pt[][]>(
-    Array.from({ length: DOTS }, (_, i) => dotCorners(typeof window === 'undefined' ? { x: 0, y: 0, w: DOT, h: DOT } : dotRect(i))),
+    Array.from({ length: DOTS }, (_, i) => dotCorners(typeof window === 'undefined' ? { x: 0, y: 0, w: DOT_W, h: DOT_H } : dotRect(i))),
   )
 
   /* กดอินโทรไว้ตั้งแต่เฟรมแรก — ต้องเกิดก่อนที่ฉากจะได้เฟรมแรกของตัวเอง */
@@ -338,6 +389,7 @@ export function Final2026Gate() {
     if (!morphing) return undefined
     /* คลี่เป็นบาน = เลิกเป็นแถบความคืบหน้า: ถอดกรอบตัดเนื้อแก้ว ซ่อนราง */
     glass.current.forEach((el) => el?.removeAttribute('clip-path'))
+    goo.current?.removeAttribute('filter')
     track.current.forEach((el) => el && (el.style.opacity = '0'))
     /**
      * ปล่อยอินโทรของฉากตอนเริ่มมอร์ฟ แล้วให้ช่อง *ไล่ตาม* บานที่กำลังเลื่อน
@@ -352,7 +404,12 @@ export function Final2026Gate() {
      */
     /* ผ้าคลุมจางหมดตอนจบท่า — ริบบิ้นนอกหน้าต่างรอถึงตอนนั้นค่อยงอกออกจากปากบาน (ดู ribbonStart) */
     const picked = pickPanels()
-    introGate.clearAt = picked.length ? MORPH : 0.42
+    /*
+     * ท่าคลี่เดินด้วยความเร็วเดียวกับอินโทร (INTRO_SPEED — ดู step) clearAt จึงเป็น MORPH ตรง ๆ ในนาฬิกาอินโทร
+     * ถ้าท่าคลี่นับเวลาจริงอยู่ฝั่งเดียว ริบบิ้นจะเริ่มช้ากว่าตัวละคร ตัวละครค้างที่ต้นเส้นแล้วถูกลากตาม (Joe 2026-12-19)
+     * ทางไม่มีบาน = จางด้วย CSS 420ms เวลาจริง → แปลงเป็นนาฬิกาอินโทร
+     */
+    introGate.clearAt = picked.length ? MORPH : 0.42 * INTRO_SPEED
     releaseIntro()
     startIntro()
     setIntroDone()
@@ -425,7 +482,8 @@ export function Final2026Gate() {
     }
     const step = () => {
       const nowMs = performance.now()
-      const now = (nowMs - t0) / 1000
+      /* นับด้วยความเร็วอินโทร — ตารางของท่าคลี่ (MORPH, STAGGER, SPILL) ตรงกับฉากเหมือนก่อนเร่ง */
+      const now = ((nowMs - t0) / 1000) * INTRO_SPEED
       const tt = now / MORPH
       const all = clamp01(tt)
       const turn = inOut(tt / GLASS_TURN)
@@ -437,6 +495,8 @@ export function Final2026Gate() {
           el.setAttribute('stop-color', `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`)
           el.setAttribute('stop-opacity', c[3].toFixed(3))
         })
+        /* ทิศไล่สี ทะแยง → แนวตั้ง (x2 1 → 0) — บานกว้างใหญ่ ไล่แบบฟ้าจริงคือบนเข้มล่างอ่อน */
+        glassGrad.current?.setAttribute('x2', (1 - turn).toFixed(3))
       }
 
       /**
@@ -467,7 +527,7 @@ export function Final2026Gate() {
           put(
             i,
             a.map((q) => ({ x: cx + (q.x - cx) * k, y: cy + (q.y - cy) * k })),
-            (Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y) * k) / 2,
+            Math.min(Math.hypot(a[1].x - a[0].x, a[1].y - a[0].y), Math.hypot(a[3].x - a[0].x, a[3].y - a[0].y)) * k * DOT_R,
           )
           continue
         }
@@ -513,11 +573,16 @@ export function Final2026Gate() {
           const seg = panelScreen.outlineSeg
           const cx = (a[0].x + a[2].x) / 2
           const cy = (a[0].y + a[2].y) / 2
-          const R = (a[1].x - a[0].x) / 2
+          /* ครึ่งกว้าง/ครึ่งสูง — ตั้งต้นเป็นเส้นแบน ไม่ใช่จัตุรัส */
+          const Rx = (a[1].x - a[0].x) / 2
+          const Ry = (a[3].y - a[0].y) / 2
+          /* ทรงตั้งต้นเป็นสี่เหลี่ยมมุมมน: จุดบนโค้งมุมที่ c (ซ้ายบน → ขวาบน → ขวาล่าง → ซ้ายล่าง) รอบจุดศูนย์กลางมุมของมัน */
+          const rr = Math.min(Rx, Ry) * 2 * DOT_R
           const pts = line.map((p1, k) => {
             const th = Math.PI - (Math.floor(k / (seg + 1)) + (k % (seg + 1)) / seg) * (Math.PI / 2)
-            const x0 = cx + R * Math.cos(th)
-            const y0 = cy - R * Math.sin(th)
+            const mid = Math.PI - (Math.floor(k / (seg + 1)) + 0.5) * (Math.PI / 2)
+            const x0 = cx + Math.sign(Math.cos(mid)) * (Rx - rr) + rr * Math.cos(th)
+            const y0 = cy - Math.sign(Math.sin(mid)) * (Ry - rr) - rr * Math.sin(th)
             return { x: x0 + (p1.x - x0) * u, y: y0 + (p1.y - y0) * u }
           })
           lastOut[i] = out
@@ -527,7 +592,8 @@ export function Final2026Gate() {
           continue
         }
         /* รัศมีปลายทางมาจากฉาก (พิกเซลจริง) ไม่ใช่ 0.17 ของด้านสั้นของกรอบบนจอ — ดู panelScreen */
-        const wantR = DOT / 2 + ((panelScreen.radii[idx] ?? Math.min(b.w, b.h) * 0.17) - DOT / 2) * u
+        const r0 = Math.min(a[1].x - a[0].x, a[3].y - a[0].y) * DOT_R
+        const wantR = r0 + ((panelScreen.radii[idx] ?? Math.min(b.w, b.h) * 0.17) - r0) * u
         lastOut[i] = out
         /* วงกลม → มุมมนของบาน (สัดส่วนของด้านสั้น เหมือน Panel ในฉาก) */
         put(i, out, wantR)
@@ -584,6 +650,14 @@ export function Final2026Gate() {
     let raf = 0
     let pauseId = 0
     const tick = (now: number) => {
+      const S = split.current
+      if (!S.born) S.born = S.last = now
+      S.life += Math.min(now - S.last, 34)
+      S.last = now
+      if (S.at < 0 && S.life > SPLIT.at) S.at = S.life
+      const life = S.life
+      const sp = !SPLIT_ON ? 1 : S.at < 0 ? 0 : splitOut(clamp01((life - S.at) / SPLIT.len))
+      const splitting = SPLIT_ON && (S.at < 0 || life < S.at + SPLIT.len)
       /* ความคืบหน้ารวมจริงของเฟรมนี้ — จุดเติมทีละจุดตามค่านี้ (จุดแรกเต็มก่อนแล้วค่อยจุดถัดไป) */
       const W = LOAD_W
       const target = ready
@@ -595,16 +669,13 @@ export function Final2026Gate() {
           (headlineReady.armed && headlineReady.pending === 0 ? W.headline : 0) +
           (panelScreen.ready ? W.panels : 0)
       const want = Math.min(target, ready ? 1 : 0.985)
-      if (want > loadView.shown) loadView.shown += (want - loadView.shown) * 0.09
+      /* ระหว่างกล่องยังหลอมกันยังไม่เติม (เนื้อเติมของกล่องที่ซ้อนกันเหลื่อมเป็นก้อนแปลก ๆ) · แยกเสร็จแล้วไล่ตามแบบจำกัดเพดานต่อเฟรม ไม่พุ่งพรวด */
+      /* โหลดครบแล้ว (ready) = เติมที่เหลือด้วยอัตราคงที่ จบใน ~0.4 วิ — เดิมไล่แบบลู่เข้า (ช้าลงเรื่อย ๆ) ค้างอีก ~1.2 วิทั้งที่ของพร้อมแล้ว (2026-12-19) */
+      if (want > loadView.shown && !splitting) loadView.shown += ready ? Math.min(want - loadView.shown, 0.04) : Math.min((want - loadView.shown) * 0.09, 0.012)
       if (ready && 1 - loadView.shown < 0.004) loadView.shown = 1
       if (loadView.shown >= 1 && !loadView.fullAt) loadView.fullAt = now
-      /* เติมเต็มแล้วจริง → พักหายใจ ให้อ่าน "Joe is ready to meet you" แล้วค่อยคลี่ */
-      if (ready && loadView.shown >= 1 && !pauseId)
-        pauseId = window.setTimeout(() => {
-          loadView.suckAt = performance.now()
-          setLeaving(true)
-          pauseId = window.setTimeout(() => setMorphing(true), LEAVE)
-        }, READY_PAUSE)
+      /* เติมเต็มแล้วจริง → พักสั้น ๆ แล้วคลี่ (ไม่มีท่าเด้งรับ/พองดูด — Joe 2026-12-13 "ดูเด้ง ๆ แปลก") */
+      if (ready && loadView.shown >= 1 && !pauseId) pauseId = window.setTimeout(() => setMorphing(true), READY_PAUSE)
       for (let i = 0; i < DOTS; i += 1) {
         /**
          * เต้นด้วยขนาดของช่อง และ "โต" ตามไบต์จริงของไฟล์ฉาก (แบ่งเป็นสามขั้น)
@@ -613,28 +684,69 @@ export function Final2026Gate() {
          * จุดทึบไม่เท่ากันต้องแยกเป็นสามผืน ซึ่งเป็นต้นเหตุของเฟรมตกที่เพิ่งแก้ไป
          */
         /*
-         * ความคืบหน้าอยู่ใน "เนื้อที่เติม" ของจุด: แก้วดำเติมจากล่างขึ้นบนรางเทา ทีละจุด ตามไบต์ของไฟล์ฉากที่โหลดได้จริง
-         * ขนาดแค่เต้นเบา ๆ เป็นระลอก (ยังมีชีวิตตอนรอคอมไพล์หลังโหลดครบ)
+         * ความคืบหน้าอยู่ใน "เนื้อที่เติม" ของเส้น: สีฟ้าเติมจากซ้ายไปขวาบนรางจาง ทีละเส้น ตามความคืบหน้าจริง
+         * ความหนาแค่เต้นเบา ๆ เป็นระลอก (ยังมีชีวิตตอนรอคอมไพล์หลังโหลดครบ)
          */
         const fill = clamp01(loadView.shown * DOTS - i)
-        /* เต็มครบ → จุดเด้งรับเป็นคลื่นซ้ายไปขวาหนึ่งที แล้วนิ่ง (เลิกเต้นรอ) */
-        const since = loadView.fullAt ? now - loadView.fullAt - i * 110 : -1
-        const pop = since > 0 && since < 520 ? 0.2 * Math.sin((Math.PI * since) / 520) * (1 - since / 1040) : 0
-        /* ตัวหนังสือถูกดูดเข้าจุดกลาง: จุดกลางพองรับ แล้วส่งแรงเด้งออกไปจุดข้าง ๆ */
-        const gulp = loadView.suckAt ? now - loadView.suckAt - LEAVE * 0.62 - Math.abs(i - (DOTS - 1) / 2) * 90 : -1
-        const swell = gulp > 0 && gulp < 460 ? (i === (DOTS - 1) / 2 ? 0.3 : 0.16) * Math.sin((Math.PI * gulp) / 460) : 0
-        const idle = loadView.fullAt ? 0 : 0.08 * Math.sin(now / 320 - i * 0.7)
-        const d = DOT * (1 + idle + pop + swell)
-        const r = dotRect(i, d)
-        put(i, dotCorners(r), d / 2)
-        track.current[i]?.setAttribute('d', roundPath(dotCorners(r), d / 2))
+        /*
+         * เต้นรอเริ่มหลังแยกเสร็จ (ค่อย ๆ แรงขึ้น 0.4 วิ — เต้นระหว่างยังหลอมกันทำให้คอคอดดิ้น)
+         * เต็มครบแล้วค่อย ๆ แผ่วลง 0.3 วิ ไม่หยุดฉับ (เคยตัดเป็น 0 ทันที ขนาดกระโดดกลับฐาน = สะดุด)
+         */
+        const calm = !SPLIT_ON ? inOut(life / 400) : S.at < 0 ? 0 : inOut((life - S.at - SPLIT.len) / 400)
+        const still = loadView.fullAt ? 1 - inOut((now - loadView.fullAt) / 300) : 1
+        const idle = 0.08 * calm * still * Math.sin(now / 320 - i * 0.7)
+        const side = i - (DOTS - 1) / 2
+        /* กล่องเดียวพองขึ้นจากศูนย์ · กล่องข้างเล็กกว่าตอนยังติดกัน แล้วโตเต็มเมื่อหลุดออกไป */
+        const born1 = SPLIT_ON ? inOut(life / SPLIT.pop) : 1
+        const grow = born1 * (side === 0 ? 1 : 0.55 + 0.45 * clamp01(sp * 1.25))
+        const g0 = Math.max(0.001, grow)
+        /* ความกว้างคงที่ (ระยะเติมอ่านง่าย) — เต้นแค่ความหนา */
+        const r = dotRect(i, g0, g0 * (1 + idle))
+        r.x -= side * (DOT_W + DOT_GAP) * (1 - sp)
+        const rad = r.h * DOT_R
+        put(i, dotCorners(r), rad)
+        track.current[i]?.setAttribute('d', roundPath(dotCorners(r), rad))
         const c = fillClip.current[i]
         if (c) {
-          const h = r.h * inOut(fill)
-          c.setAttribute('x', (r.x - 2).toFixed(1))
-          c.setAttribute('width', (r.w + 4).toFixed(1))
-          c.setAttribute('y', (r.y + r.h - h).toFixed(1))
-          c.setAttribute('height', Math.max(0, h + 1).toFixed(1))
+          const w = r.w * inOut(fill)
+          c.setAttribute('x', (r.x - 1).toFixed(1))
+          c.setAttribute('y', (r.y - 2).toFixed(1))
+          c.setAttribute('height', (r.h + 4).toFixed(1))
+          /* ยังไม่เติม = ไม่มีเลย (เผื่อ 1px เฉพาะตอนมีเนื้อแล้ว — ไม่งั้นเห็นขีดฟ้าบาง ๆ ที่หัวเส้นเปล่า) */
+          c.setAttribute('width', (w > 0.5 ? w + 2 : 0).toFixed(1))
+        }
+        /*
+         * อุ่น melt บนเส้นแรกเมื่อเนื้อขึ้นแล้ว (ไม่มีเนื้อ = ไม่มีอะไรให้วาดผ่านหน้ากาก)
+         * วงใหญ่อยู่ใต้เส้น แตะขอบล่างแค่ 0.6px ตรงช่วงที่เติมแล้ว — ตรงนั้นเป็นขอบไล่สีของวง (เกือบขาว = แทบไม่บัง)
+         * เส้นจึงหรี่ลงราว 10% บนแถบบางกว่าพิกเซล 8 เฟรม มองไม่เห็น
+         */
+        if (i === 0 && meltWarm.current >= 0 && fill > 0.6) {
+          const ic = iris.current[0]
+          const g = glass.current[0]
+          const m = ic?.parentElement
+          if (ic && g && m) {
+            m.setAttribute('x', (r.x - 4).toFixed(0))
+            m.setAttribute('y', (r.y - 4).toFixed(0))
+            m.setAttribute('width', (r.w + 8).toFixed(0))
+            m.setAttribute('height', (r.h + 8).toFixed(0))
+            ic.setAttribute('cx', (r.x + r.w * 0.25).toFixed(1))
+            ic.setAttribute('cy', (r.y + r.h + 20 - 0.6).toFixed(1))
+            ic.setAttribute('r', '20')
+            if (!g.hasAttribute('mask')) g.setAttribute('mask', 'url(#v3-gate-melt-0)')
+            /*
+             * ช่วงเดียวกันนี้ ผ้าขาวทึบ 99.8% แทน 100% — ผ้าทึบสนิทบังให้เบราว์เซอร์ข้ามการวาดของข้างใต้ทั้งหมด
+             * ชั้น mix-blend (difference/saturation) ของมุมล่าง hero จึงถูกวาดครั้งแรกตอนผ้าใส = กลางท่าไถล
+             * (คอมไพล์ ~45ms) · ต่างจากขาวล้วนไม่ถึงครึ่งระดับสี มองไม่เห็น
+             */
+            if (meltWarm.current === 0 && veil.current) veil.current.style.background = 'rgba(255,255,255,0.998)'
+            meltWarm.current += 1
+            if (meltWarm.current > 8) {
+              g.removeAttribute('mask')
+              ic.setAttribute('r', '0')
+              if (veil.current) veil.current.style.background = ''
+              meltWarm.current = -1
+            }
+          }
         }
       }
       raf = requestAnimationFrame(tick)
@@ -713,16 +825,22 @@ export function Final2026Gate() {
             เนื้อแก้วทึบเต็ม — รูใต้เม็ดคือฉากจริง ถ้าแก้วโปร่งแม้ 5% บานจริงที่ยังไม่ตรงตำแหน่ง (หญ้า เมฆลายจุด)
             จะทะลุขึ้นมาเป็นภาพซ้อนเหลื่อม ๆ ในเม็ดที่กำลังคลี่ — แก้วเปิดด้วยการละลายจากกลาง (ดู melt) แทน
           */}
-          <linearGradient id="v3-gate-glass" x1="0" y1="0" x2="1" y2="1">
-            <stop ref={(n) => { stops.current[0] = n }} offset="0" stopColor="#6eb0fa" />
-            <stop ref={(n) => { stops.current[1] = n }} offset="0.55" stopColor="#2f6be0" />
-            <stop ref={(n) => { stops.current[2] = n }} offset="1" stopColor="#1a48b4" />
+          <linearGradient ref={glassGrad} id="v3-gate-glass" x1="0" y1="0" x2="1" y2="1">
+            <stop ref={(n) => { stops.current[0] = n }} offset="0" stopColor={glassRgb(0)} />
+            <stop ref={(n) => { stops.current[1] = n }} offset="0.55" stopColor={glassRgb(1)} />
+            <stop ref={(n) => { stops.current[2] = n }} offset="1" stopColor={glassRgb(2)} />
           </linearGradient>
           <linearGradient id="v3-gate-rim" x1="0" y1="0" x2="0" y2="1">
             <stop ref={(n) => { stops.current[3] = n }} offset="0" stopColor="#ffffff" stopOpacity="0.55" />
             <stop ref={(n) => { stops.current[4] = n }} offset="1" stopColor="#122c78" stopOpacity="0.45" />
           </linearGradient>
           {/* รูใสขอบนุ่ม: กลางดำ (ซ่อนแก้ว) ไล่เป็นขาวที่ขอบวง */}
+          {/* goo: เบลอแล้วตัด alpha — กล่องที่ใกล้กันหลอมเป็นเนื้อเดียว · วางภาพจริงทับให้สีในกล่องคม */}
+          <filter id="v3-gate-goo" x="-50%" y="-100%" width="200%" height="300%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="b" />
+            <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 20 -8" result="g" />
+            <feComposite in="SourceGraphic" in2="g" operator="over" />
+          </filter>
           <radialGradient id="v3-gate-iris">
             <stop offset="0" stopColor="#000" />
             <stop offset="0.7" stopColor="#000" />
@@ -754,6 +872,20 @@ export function Final2026Gate() {
             </mask>
           ))}
         </defs>
+        {/* goo เปิดตลอดท่ารอ (กรอบ filter แค่รอบแถวกล่อง ต้นทุนต่ำ) — ถอดกลางท่ารอ ขอบ goo ที่เกินกล่อง ~2px จะหดฉับ · ถอดตอนเริ่มคลี่ */}
+        {/*
+          RIM_WARM: ทรงใหญ่ไล่สีของเนื้อแก้วเกิดครั้งแรกตอนคลี่ — ครั้งแรกที่ GPU วาดทรงแบบใหม่มันคอมไพล์ค้างทั้งจอ
+          (ขอบแก้วเคยกระตุก ~100ms ตรงต้นท่าคลี่ — วัด 2026-12-19 · ขอบถอดไปแล้ว) จึงวาดเนื้อชุดเดียวกันไว้มุมจอตอนรอ
+          แล้วทับด้วยขาว (ขาวเท่าผ้าคลุม มองไม่เห็น)
+        */}
+        {!morphing && (
+          <g aria-hidden>
+            <path d={RIM_WARM_LINE} fill="url(#v3-gate-glass)" />
+            <path d={RIM_WARM_BIG} fill="url(#v3-gate-glass)" />
+            <rect x={0} y={0} width={180} height={130} fill="#fff" />
+          </g>
+        )}
+        <g ref={goo} filter={SPLIT_ON ? 'url(#v3-gate-goo)' : undefined}>
         {Array.from({ length: DOTS }, (_, i) => (
           <path
             key={`t${i}`}
@@ -761,7 +893,8 @@ export function Final2026Gate() {
               track.current[i] = n
             }}
             d=""
-            fill="#e3ecf9"
+            /* รางเปล่า = ฟ้า portal จาง ๆ (โทนเดียวกับเนื้อ — เดิม #e3ecf9 ฟ้าอมม่วงของ hero) */
+            fill="#ddf1fb"
           />
         ))}
         {Array.from({ length: DOTS }, (_, i) => (
@@ -772,109 +905,59 @@ export function Final2026Gate() {
             }}
             d=""
             clipPath={`url(#v3-gate-fill-${i})`}
+            /* ไม่มีขอบ: ขอบแก้วกลบเส้นหนา 3px และตอนคลี่เป็นกรอบสีอื่นคั่นระหว่างฟ้ากับฟ้าในบาน (Joe 2026-12-19) */
             fill="url(#v3-gate-glass)"
-            stroke="url(#v3-gate-rim)"
-            strokeWidth={1.2}
           />
         ))}
+        </g>
       </svg>
-      <ThoughtLine done={ready || morphing} leaving={leaving || morphing} />
+      {!morphing && <NavWarm />}
     </div>
   )
 }
 
+/** ท่าโผล่ของเมนูในแถบบน (.v3-nav-enter) — สองรอบกลับไปกลับมา จบที่ต้นท่า (โปร่ง) */
+const WARM_ENTER = 'v3-nav-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) 2 alternate both'
+
 /**
- * บรรทัดบอกสถานะใต้จุดโหลด — อารมณ์ "AI กำลังคิด" (แบบ Thought Line ของ React Bits): แสงกวาดผ่านตัวหนังสือเป็นจังหวะ
- * พูดแทน Joe: กำลังเตรียมตัว (ดาวน์โหลด) → รออยู่ (เตรียมฉาก) → พร้อมเจอแล้ว (นิ่ง ไม่มีแสงกวาด)
- * % = ความคืบหน้ารวมจริงของทุกด่านที่รอ (loadView — ตัวเดียวกับที่จุดเติม) · เรนเดอร์ใหม่เฉพาะชิ้นนี้ 10 ครั้ง/วินาที
+ * อุ่นตัววาดของ GPU ให้แถบบน ซึ่งโผล่ครั้งแรกตอนม่านถอด = *กลางท่าไถลของตัวละคร* — วาดเอฟเฟกต์ชุดเดียวกัน
+ * ไว้มุมจอตอนรอโหลด (ทึบ 0.5% บนพื้นขาว ต่างไม่เกิน 1 ระดับสี — 2% วัดได้ 250 ยังเป็นเงาจาง ๆ) ซึ่งไม่มีอะไรเคลื่อนให้เห็นสะดุด
+ *
+ * ครั้งแรกที่เบราว์เซอร์วาดเอฟเฟกต์ชนิดใหม่ มันคอมไพล์ pipeline ใน GPU process (Skia Graphite/Dawn)
+ * ค้างทั้งจอ 35–90ms ต่อชนิด (Joe 2026-12-19 "กระตุกตอน slide" — trace เห็นชื่อ pipeline ตรง ๆ):
+ *   · วงรี/วงกลมทึบใต้ขอบมนของแถบบน (AnalyticRRect + AnalyticClip) — กลีบโลโก้ตอนประกอบตัว
+ *   · mask/clipPath ของโลโก้ · ชั้นเมนูที่จาง+เบลอเข้า (.v3-nav-enter) ใต้ clip-path มนของ .v3-nav-main
+ * ชั้น mix-blend ของมุมล่าง hero อุ่นอีกทาง (ผ้าทึบ 99.8% ดู meltWarm) — ทำสำเนาแล้ว pipeline ไม่ตรงตัวจริง
+ * ทรงล้อ ProgressLogo / .v3-nav-main ใน Portfolio2026FinalPage — เพิ่มเอฟเฟกต์ใหม่ที่นั่นแล้วกระตุก ให้มาเติมที่นี่
  */
-function ThoughtLine({ done, leaving }: { done: boolean; leaving: boolean }) {
-  const [, setTick] = useState(0)
-  const box = useRef<HTMLDivElement>(null)
-  const line = useRef<HTMLSpanElement>(null)
-  /* แสงกวาดผืนเดียวทั้งบรรทัด: บอกความกว้างบรรทัดกับตำแหน่งแต่ละคำให้ CSS (--lw --ox) */
-  useLayoutEffect(() => {
-    const el = line.current
-    if (!done || leaving || !el) return
-    el.style.setProperty('--lw', `${el.offsetWidth}px`)
-    ;[...el.children].forEach((w) => (w as HTMLElement).style.setProperty('--ox', `${(w as HTMLElement).offsetLeft}px`))
-  }, [done, leaving])
-  /*
-   * scramble: แต่ละตัวอักษร (ไล่ซ้าย→ขวา ห่าง SCR.step) สุ่มเป็นสัญลักษณ์ SCR.mix ms → กลายเป็นจุด → จาง
-   * ล็อกความกว้างเดิมของทุกตัวก่อน — สัญลักษณ์กว้างไม่เท่าตัวจริง บรรทัดจะไม่ขยับ · เขียน DOM ตรง (ไม่ผ่าน state ทุกเฟรม)
-   */
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!leaving || !el) return undefined
-    const chars = [...el.querySelectorAll<HTMLElement>('[data-ch]')]
-    chars.forEach((c) => {
-      c.style.width = `${c.getBoundingClientRect().width.toFixed(2)}px`
-    })
-    const t0 = performance.now()
-    let raf = 0
-    let last = -1
-    const step = (now: number) => {
-      const t = now - t0
-      /* สุ่มใหม่ทุก ~45ms (ถี่กว่านั้นอ่านไม่ทัน เป็นแค่ภาพสั่น) */
-      const tick = Math.floor(t / 45)
-      chars.forEach((c, j) => {
-        const u = t - j * SCR.step
-        if (u < 0) return
-        if (u < SCR.mix) {
-          if (tick !== last) c.textContent = SCR_GLYPHS[Math.floor(Math.random() * SCR_GLYPHS.length)]
-          c.style.color = '#7a4be0'
-          return
-        }
-        c.textContent = '•'
-        c.style.color = '#2f6be0'
-        const k = Math.min(1, (u - SCR.mix) / SCR.dot)
-        c.style.opacity = (1 - k).toFixed(3)
-        c.style.transform = `scale(${(1 - 0.5 * k).toFixed(3)})`
-      })
-      last = tick
-      if (t < LEAVE + 40) raf = requestAnimationFrame(step)
-    }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [leaving])
-  useEffect(() => {
-    if (done) return undefined
-    const id = window.setInterval(() => setTick((v) => v + 1), 100)
-    return () => window.clearInterval(id)
-  }, [done])
-  const pct = Math.round(loadView.shown * 100)
-  const label = done ? 'Joe is ready to meet you' : `Loading the world · ${pct}%`
+function NavWarm() {
   return (
-    <div
-      ref={box}
-      className="pointer-events-none absolute left-1/2 -translate-x-1/2 text-[13px] font-medium tracking-[0.01em] whitespace-nowrap tabular-nums"
-      style={{ top: `calc(50% + ${DOT + 20}px)` }}
-      aria-live="polite"
-    >
-      {done && leaving ? (
-        /* สีทึบเดียวกับปลายแสงกวาด — สลับมาโครงตัวอักษรเดี่ยวได้โดยภาพไม่เปลี่ยน */
-        <span key="leave" className="v3-ready-line text-[15px] font-semibold text-[#1f4fb8]">
-          {label.split(' ').map((w, i) => (
-            <span key={i} className="inline-block">
-              {[...w].map((ch, j) => (
-                <span key={j} data-ch className="inline-block text-center">
-                  {ch}
-                </span>
-              ))}
-            </span>
-          ))}
+    <div aria-hidden className="pointer-events-none absolute bottom-0 left-0 flex items-center gap-2 p-1">
+      <span className="relative block h-9 w-24" style={{ clipPath: 'inset(0 round 12px)' }}>
+        <span className="absolute -left-2 -top-2 size-5 rounded-full" style={{ background: 'rgba(29,36,51,0.005)' }} />
+        <span className="absolute left-6 top-2 inline-block" style={{ animation: WARM_ENTER, color: 'rgba(29,36,51,0.005)' }}>
+          Resume
         </span>
-      ) : done ? (
-        <span key="ready" ref={line} className="v3-ready-line text-[15px] font-semibold">
-          {label.split(' ').map((w, i) => (
-            <span key={i} className="v3-ready-word" style={{ animationDelay: `${i * 85}ms, 700ms` }}>
-              {w}
-            </span>
-          ))}
-        </span>
-      ) : (
-        <span className="v3-think-shimmer">{label}</span>
-      )}
+      </span>
+      <svg width={74} height={30} viewBox="-10 -10 259 104" style={{ opacity: 0.005 }}>
+        <defs>
+          <mask id="v3w-mask" maskUnits="userSpaceOnUse" x="-10" y="-10" width="259" height="104">
+            <rect x="-10" y="-10" width="259" height="104" fill="white" />
+            <path d="M31 30H55V48A12 12 0 0 1 31 48Z" fill="black" />
+            <rect x="185" y="22" width="31" height="10" rx="5" fill="black" />
+          </mask>
+          <clipPath id="v3w-clip">
+            <rect x="-10" y="-10" width="200" height="104" />
+          </clipPath>
+        </defs>
+        <g clipPath="url(#v3w-clip)">
+          <g mask="url(#v3w-mask)">
+            <path d="M0 0H81V43.5C81 65.8675 62.8675 84 40.5 84V84C18.1325 84 0 65.8675 0 43.5V0Z" />
+          </g>
+          <ellipse cx="122" cy="42" rx="20" ry="12" />
+          <path d="M174 2H232V81H174V61H162V22H174Z" mask="url(#v3w-mask)" />
+        </g>
+      </svg>
     </div>
   )
 }

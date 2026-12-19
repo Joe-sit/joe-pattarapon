@@ -14,22 +14,8 @@ import { IntroSequence } from '@/components/IntroSequence'
 import { NavBar } from '@/components/NavBar'
 import { ThemePicker } from '@/components/ThemePicker'
 import { AnchorNav } from '@/components/AnchorNav'
-import { HomePage } from '@/pages/HomePage'
-import { DriftWallSandbox } from '@/pages/DriftWallSandbox'
-import { IntroSandbox } from '@/pages/IntroSandbox'
-import { MascotPage } from '@/pages/MascotPage'
-import { NotPortedPage } from '@/pages/NotPortedPage'
-import { Portfolio2026Page } from '@/pages/Portfolio2026Page'
-import { Portfolio2026FinalPage } from '@/pages/Portfolio2026FinalPage'
-import { NewHeroPage } from '@/pages/NewHeroPage'
-import { GlassCardsPage } from '@/pages/GlassCardsPage'
-import { WhatIDoLabPage } from '@/pages/WhatIDoLabPage'
-import { HandCompose } from '@/sections/handcompose/HandCompose'
-import { GalleryPage } from '@/sections/gallery/GalleryPage'
-import { TextStoryPage } from '@/pages/TextStoryPage'
 const GlassCubesPage = lazy(() => import('@/sections/glasscubes/GlassCubesPage').then((m) => ({ default: m.GlassCubesPage })))
 const BalloonSkyPage = lazy(() => import('@/sections/balloonsky/BalloonSkyPage').then((m) => ({ default: m.BalloonSkyPage })))
-import { CompactPage } from '@/pages/CompactPage'
 // ฉาก 3D หนัก (three.js) — lazy แยก chunk ไม่ถ่วงหน้าอื่น
 const JoespressoPage = lazy(() => import('@/joespresso/Page'))
 // workspace ปั้นทรง toolbar ของฉาก joespresso — ใช้ three เหมือนกัน แยก chunk เช่นกัน
@@ -44,6 +30,25 @@ const JoeDeskPage = lazy(() => import('@/pages/JoeDeskPage'))
 const RoomPage = lazy(() => import('@/pages/RoomPage'))
 /* /measure — จัดองค์ประกอบตามภาพ ref (ตัวละครถือไม้บรรทัดวัด device) รอบดินปั้น */
 const MeasurePage = lazy(() => import('@/pages/MeasurePage'))
+/*
+ * ทุกหน้าเป็น lazy chunk (2026-12-19): เปิด /2026-final แล้วไม่ต้องโหลด/รันโค้ดของหน้าอื่นทั้งเว็บก่อน
+ * สปแลชยังโหลดพร้อมแอป — ต้องบังหน้าได้ตั้งแต่เฟรมแรก ไม่งั้นหน้าโผล่วาบก่อนสปแลช
+ */
+const HomePage = lazy(() => import('@/pages/HomePage').then((m) => ({ default: m.HomePage })))
+const DriftWallSandbox = lazy(() => import('@/pages/DriftWallSandbox').then((m) => ({ default: m.DriftWallSandbox })))
+const IntroSandbox = lazy(() => import('@/pages/IntroSandbox').then((m) => ({ default: m.IntroSandbox })))
+const MascotPage = lazy(() => import('@/pages/MascotPage').then((m) => ({ default: m.MascotPage })))
+const NotPortedPage = lazy(() => import('@/pages/NotPortedPage').then((m) => ({ default: m.NotPortedPage })))
+const Portfolio2026Page = lazy(() => import('@/pages/Portfolio2026Page').then((m) => ({ default: m.Portfolio2026Page })))
+/* หน้าแรกของเว็บ (single landing page) โหลดพร้อมแอป ไม่เป็น lazy: lazy = ม่าน Suspense ที่ React หน่วงการเผย ~300ms ทำให้ด่านโหลดโผล่ช้า */
+import { Portfolio2026FinalPage } from '@/pages/Portfolio2026FinalPage'
+const NewHeroPage = lazy(() => import('@/pages/NewHeroPage').then((m) => ({ default: m.NewHeroPage })))
+const GlassCardsPage = lazy(() => import('@/pages/GlassCardsPage').then((m) => ({ default: m.GlassCardsPage })))
+const WhatIDoLabPage = lazy(() => import('@/pages/WhatIDoLabPage').then((m) => ({ default: m.WhatIDoLabPage })))
+const HandCompose = lazy(() => import('@/sections/handcompose/HandCompose').then((m) => ({ default: m.HandCompose })))
+const GalleryPage = lazy(() => import('@/sections/gallery/GalleryPage').then((m) => ({ default: m.GalleryPage })))
+const TextStoryPage = lazy(() => import('@/pages/TextStoryPage').then((m) => ({ default: m.TextStoryPage })))
+const CompactPage = lazy(() => import('@/pages/CompactPage').then((m) => ({ default: m.CompactPage })))
 import { SITE } from '@/config/site'
 import { setEyeOpen, setIntroDone } from '@/stores/intro'
 import { useSceneReady } from '@/stores/ready'
@@ -346,6 +351,7 @@ export function App() {
           <SplashScreen onEyeOpen={setEyeOpen} onDone={finishSplash} />
         ))}
 
+      <Suspense fallback={null}>
       {isIntroLab ? (
         <IntroSandbox />
       ) : isRigExport ? (
@@ -426,6 +432,7 @@ export function App() {
           {location.pathname === '/' && <AnchorNav />}
 
           <div className="pt-20">
+            <Suspense fallback={null}>
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/mascot" element={<MascotPage />} />
@@ -436,10 +443,12 @@ export function App() {
               )}
               <Route path="*" element={<NotPortedPage />} />
             </Routes>
+            </Suspense>
             <Footer />
           </div>
         </>
       )}
+      </Suspense>
     </div>
   )
 }
