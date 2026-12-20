@@ -1,6 +1,7 @@
 import heroBubble from '@/assets/v2final/hero-ideas-bubble.svg'
 import heroLife from '@/assets/v2final/hero-life.svg'
 import { preloadSceneAssets } from '@/lib/preloadAssets'
+import { REEL_IMAGES } from '@/sections/hero/showReel'
 
 /**
  * ไฟล์ทุกไฟล์ที่ /2026-final ต้องมี — ด่านโหลดของหน้านี้วัดจากไบต์ของชุดนี้
@@ -17,16 +18,31 @@ import { preloadSceneAssets } from '@/lib/preloadAssets'
  */
 /* single landing page (Joe 2026-12-19): เหลือจอแรกจอเดียว — ด่านโหลดรอเฉพาะของจอแรก
    ถอดออก: มือดินปั้น (Ship), เคอร์เซอร์ 3D (cursorguide), Open Runde JSON (ฟอง/วิดเจ็ต), พอร์เทรต, มือ adam, รูปไทม์ไลน์ (JOURNEY) */
+/**
+ * หัวเรื่อง 3D ของจอแรก (Bring your Ideas to LIFE + ฟองคำพูด/show reel) — ปิดไว้ก่อน
+ * Joe 2026-12-19 "เอา headline 3D ออกไปก่อน" · เปิดคืน = ตั้ง true (หน้า mount บล็อกหัวเรื่อง + ด่านโหลดของมันกลับมา)
+ */
+export const HERO_HEADLINE = false
+
 export const FINAL_ASSETS: readonly string[] = [
   /* ฉาก 3D ของจอแรก — ตัวละคร รองเท้า และแขน lumberjack (ดู joespresso/scene/Mascot) */
   '/mascot.glb',
   '/models/stylized_cartoon_shoes.min.glb',
   '/models/cartoon-lumberjack-arms.glb',
-  /* ฟอนต์ที่หัวเรื่องสามมิติปั้นเป็นทรง — ไม่ใช่ฟอนต์ของหน้า (ดู sections/hero/Headline3D) */
+  /* รูปบนป้ายห้อยคอของตัวละคร (newhero/Lanyard) — ถอดรหัสในด่านด้วย (RASTER) */
+  '/photos/joe-portrait.jpg',
+  /* หน้ากระดาษของหนังสือผลงานในฉาก (newhero/PortfolioBook) — ภาพปกงานฉบับย่อ ~250KB · .webp ถอดรหัสในด่านด้วย (RASTER) */
+  ...REEL_IMAGES,
+  /* หัวเรื่อง 3D UI → UX (sections/hero/UXHeadline) ปั้นตัวอักษรจากฟอนต์นี้ */
   '/fonts/momo-trust-display.json',
-  /* งานลายเส้นในจอแรก โหลดด้วย SVGLoader แล้วอัดเป็นทรง */
-  heroLife,
-  heroBubble,
+  /* ของหัวเรื่อง 3D — โหลดเฉพาะตอนเปิดหัวเรื่อง (HERO_HEADLINE) */
+  ...(HERO_HEADLINE
+    ? [
+        /* งานลายเส้นในจอแรก โหลดด้วย SVGLoader แล้วอัดเป็นทรง */
+        heroLife,
+        heroBubble,
+      ]
+    : []),
 ]
 
 /** ไฟล์ที่ต้องถอดรหัสเป็นบิตแมปให้เสร็จ ไม่ใช่แค่มีไบต์ในแคช */

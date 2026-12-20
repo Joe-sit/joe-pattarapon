@@ -38,6 +38,8 @@ export const ridePose = {
  * rim ของโหมดเวกเตอร์วาดกิ่งนี้เป็นหน้ากากเงาตัว (ดู CameraFX rimBody) · null = ยังไม่โหลด
  */
 export const charBody = { obj: null }
+/** กิ่งตัวละครทั้งชุด (ตัว + บอร์ด + หน้า + ป้ายห้อยคอ) ที่คงคมตอนชี้ตัวละคร — ของอื่นหลุดโฟกัส (ดู CameraFX focusBody) */
+export const charFocus = { obj: null }
 
 // ส่องค่าจากข้างนอกได้ตอนพัฒนา (จับจังหวะปากพอร์ทัลกับเอฟเฟกต์ที่ผูกกับมัน)
 if (import.meta.env.DEV) window.__ride = ridePose

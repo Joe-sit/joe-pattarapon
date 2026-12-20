@@ -17,7 +17,25 @@ import { Landscape, SKY_STOPS, SKY_STOPS_VEC } from './Landscape'
 import { StackedWindows } from './StackedWindows'
 import { Tetris } from './Tetris'
 import { CameraFX } from './CameraFX'
-import { Switch } from './Switch'
+import { KNOB_DESIGN, KNOB_DEV, Switch } from './Switch'
+/** หน้ารองของสวิตช์ (ฝั่งซ้าย = dev) — ค่าคงที่ระดับโมดูล ปุ่มอบสีจาก reference นี้ */
+const SW_ALT = { glyph: 'code', colors: KNOB_DEV }
+import { PortfolioBook } from './PortfolioBook'
+import { CoffeeMug } from './CoffeeMug'
+import { ForeCursor } from './ForeCursor'
+import { BgTitle } from './BgTitle'
+import { ForeJigsaw, Jigsaw } from './Jigsaw'
+import { ForePhone, GlassArrow, WorkPhone } from './WorkPhone'
+import { ScreenPlace } from './ScreenPlace'
+import { WorkFolder } from './WorkFolder'
+import { WorkStack } from './WorkStack'
+import { PanelGlow } from './PanelGlow'
+import { RightHaze } from './RightHaze'
+import { AnchorPlace, HeadlineParallax } from './AnchorPlace'
+import { HeadlineBox } from './HeadlineBox'
+import { Laptop } from './Laptop'
+import { WorkBook } from './WorkBook'
+import { UXWord } from '@/sections/hero/UXHeadline'
 import { devKnob, devMode, subscribeDevMode, toggleDevMode } from './devMode'
 import { Appear } from './Appear'
 import { panelScreen } from './panelScreen'
@@ -34,7 +52,7 @@ import { setNewHeroReady } from './ready'
 import { Entrance, entranceBlend, entranceSample, entranceU } from './Entrance'
 import { portalRide } from './portalRide'
 import { entranceLift } from './entranceLift'
-import { charBody, ridePose } from './ridePose'
+import { charBody, charFocus, ridePose } from './ridePose'
 import { PIX_SKY_GLSL, pixSkyTime } from './pixelSky'
 import { cruiseGrow, cruisePull, useSceneOn } from './scrolly'
 import { WarmShaders } from '@/lib/WarmShaders'
@@ -710,6 +728,13 @@ export function Gloss({ on, rough, env, cel, children }) {
  * หากิ่ง "ตัวคน" (userData.echoBody — กิ่งเดียวกับที่รอยเงาถ่าย) ใส่ charBody ให้ rim ของโหมดเวกเตอร์
  * วาดเป็นหน้ากากเงาตัว · ตัวละครโหลดทีหลัง จึงลองหาซ้ำทุก 30 เฟรมจนเจอ และหาใหม่ถ้ากิ่งหลุดจากฉาก
  */
+const ORIGIN = [0, 0, 0]
+
+/** ห่อสวิตช์: เกาะคำ Designer (AnchorPlace) หรือปล่อยตามพิกัดเดิมในฉาก */
+function SwitchPlace({ anchored, children }) {
+  return anchored ? <AnchorPlace>{children}</AnchorPlace> : children
+}
+
 function CharBounds() {
   const n = useRef(0)
   const { scene } = useThree()
@@ -768,6 +793,26 @@ function Clay({ on, children }) {
 }
 
 /**
+ * ปากหัวเราะจากแบบ Figma "hero-face 4" (Joe Space 1734:4025) บนตัวละครของ hero — แทนปากอ้าเดิม
+ * ตา/คิ้วเป็นของเดิม (Joe 2026-12-19 "เอาตาคิ้วเดิม แต่เอาปากนี้" แล้วส่งแบบปากนี้มา)
+ * วาดโดย drawLaughMouth ใน Mascot (faceStyle 'laugh') · หน้า About ยังใช้หน้า Figma 1576:3863 ทั้งชุด ('figma')
+ *
+ * วางเป็นลูกของกลุ่มเดียวกับ HeroRider แล้วหาแผ่นหน้า (FacePlane) จากกลุ่มแม่ ตั้ง faceStyle ให้มัน
+ * หาเฉพาะตอนยังไม่เจอ/แผ่นเดิมหลุดจากฉาก (ริกปั้นหน้าใหม่เมื่อสลับท่า) — ไม่ traverse ทุกเฟรม
+ */
+function FigmaFace() {
+  const ref = useRef(null)
+  const face = useRef(null)
+  useFrame(() => {
+    if (face.current?.parent) return
+    const host = ref.current?.parent
+    face.current = host?.getObjectByName('FacePlane') ?? null
+    if (face.current) face.current.userData.faceStyle = 'laugh'
+  })
+  return <group ref={ref} />
+}
+
+/**
  * ติดธงเงาให้ชิ้นในฉาก — ทำเป็น pass เดียว ไม่ใช่ใส่ prop ทีละ mesh
  *
  * ของในฉากนี้มาจากหลายที่ (GLB ของ mascot, ชิ้นที่ปั้นในโค้ด, ของในพอร์ทัล) การไล่ใส่
@@ -807,7 +852,8 @@ function ShadowFlags({ on }) {
         o.userData.shadowSet = true
         if (!skip) {
           o.castShadow = !within
-          o.receiveShadow = true
+          // ชิ้นที่ขอไม่รับเงาเอง (กล่องหัวของ mascot — เงาผมหน้าม้าเป็นเส้นประบนหน้าผาก) ไม่เปิดกลับ
+          o.receiveShadow = o.userData.receiveShadow !== false
         }
       }
       for (const c of o.children) walk(c, within)
@@ -891,6 +937,31 @@ const RES = new THREE.Vector2()
  */
 const WAKE_CELL = 12
 const WAKE_LIFE = 0.9
+
+/**
+ * รอยเมาส์เป็นตัวอักษร ASCII (Joe 2026-12-20 "mouse cursor effect เปลี่ยนจากควันที่เป็น bit ตารางเอาเป็น ascii text")
+ * สนามควันเดิมทั้งชุด (makeWake · SMOKE) ไม่เปลี่ยน — เปลี่ยนแค่วิธีวาดช่อง: เดิมช่องละก้อนเม็ด LED ตอนนี้ช่องละหนึ่งตัวอักษร
+ * เลือกตัวตามความหนาแน่น บางสุดคือจุด หนาสุดคือ @ (ไล่ความดำของตัวอักษร) สีตามความร้อนชุดเดิม (ขาว → ฟ้าอ่อน)
+ * ผืนตัวอักษร: แคนวาสแถวเดียว ช่องละ ASCII_TILE px ฟอนต์ monospace หนา · สร้างครั้งเดียวทั้งแอป
+ */
+const ASCII_RAMP = ' .:-=+*#%@'
+const ASCII_TILE = 64
+let asciiTex = null
+function asciiAtlas() {
+  if (asciiTex) return asciiTex
+  const c = document.createElement('canvas')
+  c.width = ASCII_TILE * ASCII_RAMP.length
+  c.height = ASCII_TILE
+  const g = c.getContext('2d')
+  g.fillStyle = '#fff'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.font = `700 ${Math.round(ASCII_TILE * 0.92)}px Consolas, "SF Mono", Menlo, ui-monospace, monospace`
+  for (let i = 0; i < ASCII_RAMP.length; i += 1) g.fillText(ASCII_RAMP[i], ASCII_TILE * (i + 0.5), ASCII_TILE * 0.54)
+  asciiTex = new THREE.CanvasTexture(c)
+  asciiTex.minFilter = THREE.LinearMipmapLinearFilter
+  return asciiTex
+}
 
 /**
  * ควัน (Joe 2026-12-10 "คลื่นยังดูไม่มีชีวิต ไม่มีน้ำหนัก อยากให้เหมือนควันกว่านี้ dynamic กว่านี้")
@@ -1166,6 +1237,7 @@ function Backdrop({ clay, clip = false, vec = false }) {
       /* รอยเมาส์: สนามบนตารางหยาบ (ดู makeWake) + ขนาดตาราง · หัว = เมาส์ตอนนี้ (x, y px CSS, ความสว่าง) · ความแรง · parallax */
       uTrailTex: { value: null },
       uTrailN: { value: new THREE.Vector2(1, 1) },
+      uAscii: { value: asciiAtlas() },
       uHead: { value: new THREE.Vector3() },
       uWakeR: { value: 80 },
       uWake: { value: 1 },
@@ -1343,6 +1415,7 @@ function Backdrop({ clay, clip = false, vec = false }) {
           uniform float uClock;
           uniform sampler2D uTrailTex;
           uniform vec2 uTrailN;
+          uniform sampler2D uAscii;
           uniform vec3 uHead;
           uniform float uWakeR;
           uniform float uWake;
@@ -1422,29 +1495,30 @@ function Backdrop({ clay, clip = false, vec = false }) {
               float h = (cell.y + 0.5) * uPxCss / uCssH;
               vec3 vs = ps_sky(cell, uPxCss, uCssH, uSkyT, uPar, uDither);
               /**
-               * รอยเมาส์ (ดู makeWake) — ค่าของช่องตารางหยาบที่ช่องฟ้านี้อยู่ ตัดเป็นสามขั้น (ขอบ · เนื้อ · แกน)
-               * ช่องตารางหนึ่งช่องกินหลายช่องฟ้า: แถว/คอลัมน์สุดท้ายของมันเว้นไว้เป็นร่องไฟ ก้อนจึงเป็นเม็ด LED
+               * รอยเมาส์ (ดู makeWake) — ช่องตารางหยาบละหนึ่งตัวอักษร ASCII (ดู ASCII_RAMP)
+               * ตำแหน่งในช่องคิดจากพิกเซลจอจริง ไม่ใช่ช่องฟ้าหยาบ — ตัวอักษรจึงคมเท่าขนาดจอ ไม่แตกเป็นช่องพิกเซล
                */
-              vec2 cc = (cell + 0.5) * uPxCss;
-              vec2 tc = floor(cc / ${WAKE_CELL}.0);
+              vec2 cssP = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uK;
+              vec2 tc = floor(cssP / ${WAKE_CELL}.0);
               vec2 tr = texture2D(uTrailTex, (tc + 0.5) / uTrailN).rg;
               float wk = tr.r * uWake * uCloudIn;
               float heat = tr.g;
-              vec2 fp = cc - tc * ${WAKE_CELL}.0;
-              float led = step(fp.x, ${WAKE_CELL}.0 - uPxCss) * step(fp.y, ${WAKE_CELL}.0 - uPxCss);
+              vec2 fp = (cssP - tc * ${WAKE_CELL}.0) / ${WAKE_CELL}.0;
+              /* ควันส่วนใหญ่บาง — ไต่ขั้นเร็วกว่าเดิม ตัวหนา (+ * # @) จึงโผล่จริง ไม่เหลือแต่จุด */
+              float lv = clamp((wk - 0.03) / 0.42, 0.0, 1.0);
+              float idx = lv <= 0.0 ? 0.0 : 1.0 + floor(lv * ${ASCII_RAMP.length - 1}.0 - 0.001);
+              float ga = texture2D(uAscii, vec2((idx + fp.x) / ${ASCII_RAMP.length}.0, 1.0 - fp.y)).a;
               /**
                * ไล่สีควัน (Joe 2026-12-10 "อยากให้การไล่สีเลิศกว่านี้ ตอนนี้เห็นสีขาวที่เป็น inner น้อยมาก")
                * ห้าขั้นตามความหนาแน่น (ยังเป็นขั้นบันไดพิกเซล): ขอบฟ้าอ่อนบาง → เนื้อ → แกนขาวทึบ
                * สีตามความร้อน: ควันใหม่ร้อน = ขาว · เย็นลง = ฟ้าอ่อน → ฟ้าใส · ผสมแบบทึบ (mix) ไม่ใช่บวก แกนจึงขาวได้เต็ม
                */
-              float q = step(0.07, wk) + step(0.2, wk) + step(0.36, wk) + step(0.54, wk) + step(0.72, wk);
-              float qn = q / 5.0;
+              float qn = lv;
               float hq = floor(clamp(heat * 0.95 + qn * 0.2, 0.0, 1.0) * 4.0 + 0.5) / 4.0;
-              vec3 cool = vec3(0.50, 0.74, 1.0);
+              vec3 cool = vec3(0.72, 0.86, 1.0);
               vec3 pale = vec3(0.80, 0.91, 1.0);
               vec3 wc = hq < 0.5 ? mix(cool, pale, hq * 2.0) : mix(pale, vec3(1.0), hq * 2.0 - 1.0);
-              float al = qn * qn * 0.4 + qn * 0.35;
-              vs = mix(vs, wc, clamp(al, 0.0, 1.0) * mix(0.55, 1.0, led));
+              vs = mix(vs, wc, ga * mix(0.85, 1.0, qn));
               vs = pow(clamp(vs, 0.0, 1.0), vec3(2.2));
               /**
                * ดาววิบวับ: หนึ่งดวงต่อกล่อง 9×9 ช่อง (สุ่มว่ามีไหม + ตำแหน่งในกล่อง) — ช่องเดียว
@@ -3146,18 +3220,40 @@ function Scene({ bare = false }) {
    * หมุนติ้วตอนบานเปิดแล้วค่อยผ่อนเป็นความเร็วปกติ
    */
   const clickAt = t.enDelay + t.enDur + t.inPropAt + t.inClickAt
-  const swPos = useMemo(
-    () => () => {
+  const swPos = useMemo(() => {
+    /**
+     * ท่าว่างหลังอินโทร (Joe 2026-12-20 "idle motion เอาให้มันเล่นสลับ dev -> design วนไป"):
+     * ค้างฝั่ง design (ขวา) swHold วิ → เลื่อนไป dev (ซ้าย) swSlide วิ → ค้าง → เลื่อนกลับ วนไป · นับจากเฟรมแรกที่อินโทรสับเสร็จ
+     * แค่ตัวสวิตช์ ไม่เปิดโหมด dev ของฉาก · ผู้ใช้กดเข้าโหมด dev จริง (devKnob) = หยุดวน ปุ่มไปซ้ายตามเดิม
+     */
+    let idle0 = null
+    const idle = (now, tt) => {
+      if (tt.swIdle < 0.5) return 1
+      if (idle0 === null) idle0 = now
+      const hold = Math.max(0.1, tt.swHold)
+      const slide = Math.max(0.1, tt.swSlide)
+      const p = (now - idle0) % (2 * (hold + slide))
+      if (p < hold) return 1
+      if (p < hold + slide) return 1 - introBack((p - hold) / slide, 1.4)
+      if (p < 2 * hold + slide) return 0
+      return introBack((p - 2 * hold - slide) / slide, 1.4)
+    }
+    return (clock) => {
       const tt = getTuner()
       /* หลังอินโทร: ปุ่มอยู่ขวา = design · กดสวิตช์ → dev ปุ่มเลื่อนไปซ้าย (./devMode) */
       const mode = 1 - devKnob()
-      if (tt.intro < 0.5) return tt.bcPos * mode
+      const now = clock?.elapsedTime ?? 0
+      if (mode < 0.999) {
+        idle0 = null
+        return tt.bcPos * mode
+      }
+      if (tt.intro < 0.5) return tt.bcPos * idle(now, tt)
       const u = (introTime() - clickAt) / 0.35
       if (u <= 0) return 0
-      return tt.bcPos * (u >= 1 ? 1 : introBack(u, 1.7)) * mode
-    },
-    [clickAt],
-  )
+      if (u < 1) return tt.bcPos * introBack(u, 1.7)
+      return tt.bcPos * idle(now, tt)
+    }
+  }, [clickAt])
   const gbSpin = useMemo(
     () => () => {
       const tt = getTuner()
@@ -3352,8 +3448,10 @@ function Scene({ bare = false }) {
        * เอฟเฟกต์กล้อง — ต้องอยู่ในฉาก เพราะมันเข้าไปแทนลูปวาดของ r3f (useFrame priority 1)
        * ปิดไว้ (fx = 0) แล้วไม่มีต้นทุนอะไรเลย ฉากวาดตามปกติ
        */}
-      {(t.fx > 0.5 || t.rimFx > 0.5) && (
+      {(t.fx > 0.5 || t.rimFx > 0.5 || t.focusAmt > 0) && (
         <CameraFX
+          focusBody={charFocus}
+          focusWant={() => (ridePose.hover ? t.focusAmt : 0)}
           rim={t.rimFx > 0.5 ? (maskRim ? t.vecRim : t.rimFxInt) : 0}
           rimBody={maskRim ? charBody : null}
           rimColor={maskRim ? VEC_RIM : '#fff3dc'}
@@ -3482,6 +3580,10 @@ function Scene({ bare = false }) {
               hold="windows"
               position={[x, t.panelBase + t.panelH / 2, 0]}
             >
+              {/* ฟุ้งขาวรอบบาน ให้บานโดดจากฟ้า (newhero/PanelGlow) — วาดถัดจากฟ้า ของทุกชิ้นทับได้ */}
+              {t.pg > 0.5 && (
+                <PanelGlow w={t.panelW} h={t.panelH} z={-t.panelD / 2 - 0.02} spread={t.pgSpread} amt={t.pgAmt} soft={t.pgSoft} />
+              )}
               <Panel
                 w={t.panelW}
                 h={t.panelH}
@@ -3543,7 +3645,9 @@ function Scene({ bare = false }) {
          * อยู่ในกลุ่มเดียวกับริบบิ้น/ตัวละคร พิกัดจึงเป็นระบบเดียวกับของสองชิ้นนั้น
          * วางเทียบกับปากหน้าต่างได้ตรง ๆ และยังตามไปด้วยเมื่อหมุน bandYaw
          */}
+        {/* สวิตช์เกาะคำ Designer ของหัวเรื่อง HTML (bcAnchor — newhero/AnchorPlace) · ปิด = วางที่ bcX/Y/Z เดิมกลางฉาก */}
         {t.bc > 0.5 && (
+          <SwitchPlace anchored={t.bcAnchor > 0.5}>
           <Appear
             at={t.enDelay + t.enDur + t.inPropAt + t.inPropGap}
             dur={t.inPropDur}
@@ -3561,6 +3665,10 @@ function Scene({ bare = false }) {
             posAt={swPos}
             opacity={t.bcOpacity}
             icon={t.bcIcon}
+            /* ไอคอนปากกา (design) แทน </> บนปุ่มส้ม — Joe 2026-12-19 "เปลี่ยนเป็น design icon" · "สีส้มนะ" */
+            glyph="pen"
+            alt={SW_ALT}
+            knobColors={KNOB_DESIGN}
             outline={t.bcOutline}
             outlineAlpha={t.bcOutlineAlpha}
             showEdges={t.bcEdges > 0.5}
@@ -3570,12 +3678,17 @@ function Scene({ bare = false }) {
             env={t.bcEnv}
             ior={t.bcIor}
             chroma={t.bcChroma}
-            position={[t.bcX, t.bcY, t.bcZ]}
-            rotation={[t.bcRotX * RAD, t.bcRotY * RAD, t.bcRotZ * RAD]}
-            scale={t.bcScale}
+            position={t.bcAnchor > 0.5 ? ORIGIN : [t.bcX, t.bcY, t.bcZ]}
+            rotation={
+              t.bcAnchor > 0.5
+                ? [t.bcARotX * RAD, t.bcARotY * RAD, t.bcARotZ * RAD]
+                : [t.bcRotX * RAD, t.bcRotY * RAD, t.bcRotZ * RAD]
+            }
+            scale={t.bcAnchor > 0.5 ? 1 : t.bcScale}
             onPress={toggleDevMode}
           />
           </Appear>
+          </SwitchPlace>
         )}
         {/* เคอร์เซอร์พิกเซล — ของลอยหน้าหน้าต่าง นอกพอร์ทัล พิกัดกลุ่มเดียวกับสวิตช์ */}
         {t.cu > 0.5 && (
@@ -3632,6 +3745,9 @@ function Scene({ bare = false }) {
             ส่งเป็น event ของหน้าต่าง — แคนวาสนี้ไม่ต้องรู้จักเราเตอร์
           */}
           <group
+            ref={(o) => {
+              charFocus.obj = o
+            }}
             onPointerOver={(e) => {
               e.stopPropagation()
               document.body.style.cursor = 'pointer'
@@ -3651,7 +3767,9 @@ function Scene({ bare = false }) {
               window.dispatchEvent(new CustomEvent('hero-about', { detail: { on: false, open: true } }))
             }}
           >
+            {/* ป้ายห้อยคอถอดออก (Joe 2026-12-20 "เอา lanyard ออก") — ใส่ prop lanyard คืนได้ (newhero/Lanyard) */}
             <HeroRider legPose={legPose} torsoPose={torsoPose} />
+            <FigmaFace />
           </group>
           </Entrance>
         )}
@@ -3763,6 +3881,127 @@ function Scene({ bare = false }) {
           </group>
         </Appear>
       )}
+      {/**
+       * หนังสือผลงาน — ลอยค้างข้างตัวละคร หน้ากระดาษเป็นปกผลงาน (newhero/PortfolioBook)
+       * พิกัดโลกตรง ๆ แบบจานสี · โผล่จังหวะเดียวกับของลอยชิ้นอื่น · ภาพโหลดผ่าน useTexture จึงมีขอบเขต Suspense ของตัวเอง
+       */}
+      {/* หัวเรื่อง UX/UI — วัตถุในฉาก ไฟชุดเดียวกัน โผล่ด้วย Appear จังหวะเดียวกับของลอยชิ้นอื่น (UXWord ใน sections/hero/UXHeadline) */}
+      {t.ux > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          <group position={[t.uxX, t.uxY, t.uxZ]} rotation={[t.uxRotX * RAD, t.uxRotY * RAD, t.uxRotZ * RAD]} scale={t.uxScale}>
+            <Suspense fallback={null}>
+              <UXWord pop={false} />
+            </Suspense>
+          </group>
+        </Appear>
+      )}
+      {t.bk > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          <group position={[t.bkX, t.bkY, t.bkZ]}>
+            <Suspense fallback={null}>
+              <PortfolioBook scale={t.bkScale} rotation={[t.bkRotX * RAD, t.bkRotY * RAD, t.bkRotZ * RAD]} />
+            </Suspense>
+          </group>
+        </Appear>
+      )}
+      {/* กล่องลังหัวเรื่อง — คอลัมน์ขวา หัวเรื่องพิมพ์บนด้านยาว (newhero/HeadlineBox) · ผิววาดจากแคนวาส ไม่มีไฟล์ต้องโหลด */}
+      {t.bx > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          {/* เอียงฝาเข้ากล้องรอบแกนขวาของกล้อง (หันกรอบเข้ากล้อง −27.6° ก่อน) กล่องจึงตั้งระดับ ไม่ดูเหมือนร่วง · bxRotY ยังเป็นมุมหันในโลก */}
+          <group position={[t.bxX, t.bxY, t.bxZ]} rotation={[t.bxRotX * RAD, -27.6 * RAD, 0, 'YXZ']}>
+            <HeadlineBox scale={t.bxScale} rotation={[0, (t.bxRotY + 27.6) * RAD, t.bxRotZ * RAD]} />
+          </group>
+        </Appear>
+      )}
+      {/* แล็ปท็อปทรง MacBook — คอลัมน์ขวาแทนกล่อง (newhero/Laptop) · หมุนในกรอบที่หันเข้ากล้องแบบเดียวกับกล่อง · จอวาดจากแคนวาส ปกงานโหลดไว้ใต้ด่านแล้ว */}
+      {t.lp > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          <group position={[t.lpX, t.lpY, t.lpZ]} rotation={[t.lpRotX * RAD, -27.6 * RAD, 0, 'YXZ']}>
+            <Laptop closed={t.lpShut > 0.5} scale={t.lpScale} rotation={[0, (t.lpRotY + 27.6) * RAD, t.lpRotZ * RAD]} />
+          </group>
+        </Appear>
+      )}
+      {/* หนังสือ WORK — คอลัมน์ขวาแทนแล็ปท็อป (newhero/WorkBook) · หมุนในกรอบที่หันเข้ากล้องแบบเดียวกับกล่อง · ผิววาดจากแคนวาส */}
+      {t.wb > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          <group position={[t.wbX, t.wbY, t.wbZ]} rotation={[t.wbRotX * RAD, -27.6 * RAD, 0, 'YXZ']}>
+            <WorkBook scale={t.wbScale} rotation={[0, (t.wbRotY + 27.6) * RAD, t.wbRotZ * RAD]} />
+          </group>
+        </Appear>
+      )}
+      {/* แก้วมัคกาแฟหก — ลอยค้างขวาของมือที่เหยียด กาแฟพุ่งออกจากปากแก้วค้างกลางอากาศ (newhero/CoffeeMug) · เรขาคณิตล้วน ไม่มีอะไรต้องโหลด */}
+      {t.cm > 0.5 && (
+        <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+          <group position={[t.cmX, t.cmY, t.cmZ]}>
+            <CoffeeMug scale={t.cmScale} rotation={[t.cmRotX * RAD, t.cmRotY * RAD, t.cmRotZ * RAD]} />
+          </group>
+        </Appear>
+      )}
+      {/* ชั้นหน้าสุด: เคอร์เซอร์ยักษ์ชี้ตัวละคร (newhero/ForeCursor) · เกาะกล้อง จึงต้องอยู่หลัง CameraRig · ตัดตามการ์ด */}
+      {t.sel > 0.5 && skater && (
+        <CardClip on={bare}>
+          <ForeCursor thick={t.selCurThick} />
+        </CardClip>
+      )}
+      {/* จิ๊กซอว์สองชิ้น ส้ม design + ม่วง dev — ชั้นหน้าสุด ใกล้กล้อง ล้นขอบล่าง (newhero/Jigsaw) · ตัดตามการ์ด · เรขาคณิตล้วน */}
+      {t.jg > 0.5 && (
+        <CardClip on={bare}>
+          <ForeJigsaw>
+            <Appear at={t.enDelay + t.enDur + t.inPropAt} dur={t.inPropDur} over={t.inOver}>
+              <Jigsaw rotation={[t.jgRotX * RAD, t.jgRotY * RAD, t.jgRotZ * RAD]} />
+            </Appear>
+          </ForeJigsaw>
+        </CardClip>
+      )}
+      {/* มือถือเอียง (จอ wireframe) + ลูกศรกระจกฝ้า ลอยข้างมือตัวละคร หน้าบานที่สาม (newhero/WorkPhone) · โผล่ต่อจากสวิตช์ในชุด prop · ตัดตามการ์ด */}
+      {t.pp > 0.5 && (
+        <CardClip on={bare}>
+          <ForePhone>
+            <Appear at={t.enDelay + t.enDur + t.inPropAt + t.inPropGap * 2} dur={t.inPropDur} over={t.inOver}>
+              {/* ชี้ = ป้าย Selected work · กด = ลายบนจอกระจายลอยไปขวา แล้วหน้าเลื่อนไปแผงผลงาน (newhero/WorkPhone · pages WorksView) */}
+              <WorkPhone rotation={[t.ppRotX * RAD, t.ppRotY * RAD, t.ppRotZ * RAD]}>
+                {t.ppAr > 0.5 && (
+                  <GlassArrow
+                    position={[t.ppArX, t.ppArY, t.ppArZ]}
+                    rotation={[t.ppArRotX * RAD, t.ppArRotY * RAD, t.ppArRotZ * RAD]}
+                    scale={t.ppArS}
+                  />
+                )}
+              </WorkPhone>
+            </Appear>
+          </ForePhone>
+        </CardClip>
+      )}
+      {/* แฟ้มผลงาน: การ์ดปกงานจริงโผล่ขอบ (sneak peek selected work) มุมขวาล่างใต้ย่อหน้า (newhero/WorkFolder) · โผล่ต่อจากกระดาษ · ตัดตามการ์ด */}
+      {t.wf > 0.5 && (
+        <CardClip on={bare}>
+          <ScreenPlace prefix="wf">
+            <Appear at={t.enDelay + t.enDur + t.inPropAt + t.inPropGap * 3} dur={t.inPropDur} over={t.inOver}>
+              <Suspense fallback={null}>
+                <WorkFolder lift={t.wfLift} rotation={[t.wfRotX * RAD, t.wfRotY * RAD, t.wfRotZ * RAD]} />
+              </Suspense>
+            </Appear>
+          </ScreenPlace>
+        </CardClip>
+      )}
+      {/* การ์ดผลงานไล่โค้งตามขอบขวา (sneak peek selected work · newhero/WorkStack) · โผล่พร้อมชุด prop · ตัดตามการ์ด */}
+      {t.wk > 0.5 && (
+        <CardClip on={bare}>
+          <ScreenPlace prefix="wk">
+            <Appear at={t.enDelay + t.enDur + t.inPropAt + t.inPropGap} dur={t.inPropDur} over={t.inOver}>
+              <Suspense fallback={null}>
+                <WorkStack peek={t.wkPeek} rotation={[t.wkRotX * RAD, t.wkRotY * RAD, t.wkRotZ * RAD]} />
+              </Suspense>
+            </Appear>
+          </ScreenPlace>
+        </CardClip>
+      )}
+      {/* หัวเรื่องพื้นหลังตัวโต UX/UI — วาดถัดจากฟ้า ของทุกชิ้นบังได้ (newhero/BgTitle) */}
+      {t.uxb > 0.5 && <BgTitle />}
+      {/* หัวเรื่อง HTML (UX/UI Designer) ขยับตามกล้องเหมือนของในฉาก — ต้องอยู่หลัง CameraRig (newhero/AnchorPlace) */}
+      <HeadlineParallax />
+      {/* ฝั่งขวา: ฟุ้งขาว + ตารางพิมพ์เขียวจาง ๆ — วาดถัดจากฟ้า ของทุกชิ้นทับได้ (newhero/RightHaze) */}
+      {t.rh > 0.5 && <RightHaze />}
       {props && (
         <>
           <BigDisc position={[9.2, -0.3, -13.5]} scale={1.15} />

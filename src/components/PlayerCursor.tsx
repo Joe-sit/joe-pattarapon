@@ -100,6 +100,8 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
   const root = useRef<HTMLDivElement>(null)
   const src = useRef<HTMLDivElement>(null)
   const morphG = useRef<SVGGElement>(null)
+  /** ป้ายที่เคอร์เซอร์ — ข้อความเปลี่ยนตามของที่ชี้ (ตัวละคร = About me · event hero-label ส่งข้อความมาเอง) */
+  const chip = useRef<HTMLSpanElement>(null)
 
   /* เตรียมจุดของ morph ตอนเบราว์เซอร์ว่าง (ระหว่างม่านโหลด) — ถ้าเปิดใช้ก่อนเสร็จ ตัวข้างล่างทำเองทันที */
   useEffect(() => {
@@ -200,9 +202,12 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
         kick()
       }
     }
-    /* tooltip About me ของตัวละคร hero (หน้า /2026-final ฟัง event เดียวกันนี้) */
+    /* tooltip About me ของตัวละคร hero (หน้า /2026-final ฟัง event เดียวกันนี้)
+       hero-label = ป้ายเดียวกันแต่ข้อความมากับ event (มือถือ wireframe = Selected work · newhero/WorkPhone) */
     const about = (e: Event) => {
-      st.about = !!(e as CustomEvent<{ on?: boolean }>).detail?.on
+      const d = (e as CustomEvent<{ on?: boolean; text?: string }>).detail
+      st.about = !!d?.on
+      if (st.about && chip.current) chip.current.textContent = d?.text ?? 'About me'
       kick()
     }
     const opt = { passive: true, capture: true }
@@ -211,6 +216,7 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
     window.addEventListener('pointerup', up, opt)
     document.addEventListener('pointerout', leave)
     window.addEventListener('hero-about', about)
+    window.addEventListener('hero-label', about)
     window.addEventListener('scroll', kick, { passive: true })
     return () => {
       document.documentElement.classList.remove('player-cursor')
@@ -219,6 +225,7 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
       window.removeEventListener('pointerup', up, opt)
       document.removeEventListener('pointerout', leave)
       window.removeEventListener('hero-about', about)
+      window.removeEventListener('hero-label', about)
       window.removeEventListener('scroll', kick)
       if (st.raf) cancelAnimationFrame(st.raf)
     }
@@ -240,7 +247,9 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
           ))}
         </g>
       </svg>
-      <span className="pc-chip">About me</span>
+      <span ref={chip} className="pc-chip">
+        About me
+      </span>
     </div>
   )
 }

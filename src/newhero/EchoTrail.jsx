@@ -159,13 +159,18 @@ const BOX_ONE = new THREE.Box3()
 export function fitBox(root, out) {
   out.makeEmpty()
   root.updateWorldMatrix(true, true)
-  root.traverseVisible((o) => {
+  /* เดินเองแทน traverseVisible — ตัดกิ่งที่ซ่อนและกิ่ง noEcho (ป้ายห้อยคอ) ทั้งกิ่ง */
+  const walk = (o) => {
+    if (!o.visible || o.userData?.noEcho) return
     const g = o.geometry
-    if (!g) return
-    if (!g.boundingBox) g.computeBoundingBox()
-    BOX_ONE.copy(g.boundingBox).applyMatrix4(o.matrixWorld)
-    out.union(BOX_ONE)
-  })
+    if (g) {
+      if (!g.boundingBox) g.computeBoundingBox()
+      BOX_ONE.copy(g.boundingBox).applyMatrix4(o.matrixWorld)
+      out.union(BOX_ONE)
+    }
+    for (const c of o.children) walk(c)
+  }
+  walk(root)
 }
 
 const PAR_Q = new THREE.Quaternion()
@@ -419,6 +424,8 @@ export function EchoTrail() {
   const sizeSm = useRef(0)
   /** คู่ (เมช, วัสดุเดิม) ระหว่างถ่าย — ใช้ซ้ำ ไม่สร้าง array ใหม่ทุกครั้ง */
   const swap = useRef([])
+  /** กิ่ง noEcho ที่ซ่อนไว้ระหว่างถ่าย — คืนทันทีหลังถ่าย */
+  const hidden = useRef([])
   /**
    * 0..1 ความชัดของรอยเงา — ขึ้นหลัง *ไถลจบ* ไม่ใช่ระหว่างไถล
    *
@@ -571,7 +578,13 @@ export function EchoTrail() {
       const prevAlpha = gl.getClearAlpha()
       // สลับเป็นวัสดุแบนทั้งกิ่ง เก็บของเดิมไว้คืนทีหลัง (ห้ามลืมคืน ไม่งั้นตัวจริงกลายเป็นขาว)
       swap.current.length = 0
+      /* กิ่ง noEcho (ป้ายห้อยคอ — Joe 2026-12-20 "echo trail ไม่เอา lanyard เอาแค่ตัวละคร") ซ่อนไว้ตอนถ่าย แล้วคืน */
+      hidden.current.length = 0
       shot.traverse((o) => {
+        if (o.userData?.noEcho && o.visible) {
+          o.visible = false
+          hidden.current.push(o)
+        }
         if (!o.material) return
         swap.current.push(o, o.material)
         o.material = FLAT
@@ -586,6 +599,8 @@ export function EchoTrail() {
         swap.current[i].material = swap.current[i + 1]
       }
       swap.current.length = 0
+      for (const o of hidden.current) o.visible = true
+      hidden.current.length = 0
     }
 
     // ── วาดเงาไล่ไปตามทาง ─────────────────────────────────────────────────

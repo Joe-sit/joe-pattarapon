@@ -49,6 +49,8 @@ uniform float uPx;
 uniform float uT;
 uniform float uDith;
 uniform float uExp;
+/** สีพื้นรอบรูฟ้า — ต้องเท่าสีพื้นของผู้ใช้ (ผ้าคลุมของด่าน) ไม่งั้นเฟรมแรกเห็นรอยสี */
+uniform vec3 uBase;
 varying vec2 vUv;
 ${PIX_SKY_GLSL}
 
@@ -109,7 +111,7 @@ void main() {
     /* dither ±1 ระดับสี — ไล่สียาวทั้งจอไม่เป็นแถบ */
     sk += (hash(gl_FragCoord.xy) - 0.5) / 255.0;
   }
-  vec3 col = mix(vec3(1.0), sk, inSky);
+  vec3 col = mix(uBase, sk, inSky);
 
   /* ขั้นที่ 2: รูบานออกจากปากบานแต่ละใบ — รวมกันด้วย max (ซ้อนกันไม่กลับเป็นทึบ) */
   float diag = length(uRes);
@@ -131,8 +133,20 @@ void main() {
 }
 `
 
-export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProperties }>(function BlobReveal({ style }, ref) {
+/** hex #rrggbb → rgb 0..1 */
+function hexRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.replace('#', ''), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+
+export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProperties; base?: string }>(function BlobReveal(
+  { style, base = '#ffffff' },
+  ref,
+) {
   const cvs = useRef<HTMLCanvasElement>(null)
+  /** สีพื้น (ดู uBase) — อ่านทุกครั้งที่วาด ไม่ต้องสร้างโปรแกรมใหม่เมื่อเปลี่ยน */
+  const baseRgb = useRef(hexRgb(base))
+  baseRgb.current = hexRgb(base)
   const api = useRef<(q: number, wins?: ArrayLike<number>) => boolean>(() => false)
 
   useImperativeHandle(ref, () => ({ set: (q, wins) => api.current(q, wins) }), [])
@@ -168,6 +182,7 @@ export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProper
     const uT = gl.getUniformLocation(prog, 'uT')
     const uDith = gl.getUniformLocation(prog, 'uDith')
     const uExp = gl.getUniformLocation(prog, 'uExp')
+    const uBase = gl.getUniformLocation(prog, 'uBase')
     const win = new Float32Array(WINS * 4)
     api.current = (q, wins) => {
       const t = getTuner()
@@ -194,12 +209,13 @@ export const BlobReveal = forwardRef<BlobRevealHandle, { style?: React.CSSProper
       gl.uniform1f(uT, pixSkyTime(t.skyCloudDrift))
       gl.uniform1f(uDith, t.vecDither)
       gl.uniform1f(uExp, t.exposure)
+      gl.uniform3f(uBase, ...baseRgb.current)
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       return true
     }
-    /* เฟรมแรก = ขาวล้วน (ยังไม่เปิดรู) — ทับฉากไว้ตั้งแต่ก่อนมอร์ฟ */
+    /* เฟรมแรก = สีพื้นล้วน (ยังไม่เปิดรู) — ทับฉากไว้ตั้งแต่ก่อนมอร์ฟ */
     api.current(0)
     return () => {
       api.current = () => false

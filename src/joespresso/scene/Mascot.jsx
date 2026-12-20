@@ -12,6 +12,7 @@ import { buildToonHand } from './toonHand'
 import { registerRig } from './rigHandle'
 import { scrollState } from '../scroll'
 import { devGlasses } from '@/newhero/devMode'
+import { Lanyard } from '@/newhero/Lanyard'
 import { introState } from '../intro'
 
 /** 0..1 พร้อม ease-in-out — ใช้ทำ sub-timeline ในช่วง scroll ของฉาก 2 */
@@ -678,14 +679,78 @@ function drawFigmaFace(ctx, { X, Y, sx, sy, gap, eyeR, baseY, browY, mouthX, mou
   ctx.moveTo(rx - 25.5 * u, by + 2 * u)
   ctx.bezierCurveTo(rx - 19 * u, by - 4.5 * u, rx - 13 * u, by - 5 * u, rx - 2 * u, by - 2 * u)
   ctx.stroke()
-  /* ปาก: ยิ้มมุมขวา (โค้งตื้นยกปลายขวา) */
+  drawFigmaMouth(ctx, { X, Y, sx, eyeR, mouthX, mouthY })
+}
+
+/**
+ * ปากหัวเราะของ hero (Figma Joe Space 1734:4025 "hero-face 4") — ปากอ้าทรง D เอียง ขอบบนลาดลงขวา + ลิ้นชมพู
+ *
+ * พิกัดในแบบอยู่บนผืน 512 เดียวกับผ้าใบหน้า: ตาซ้าย/ขวาศูนย์ x 194.66/378.78 ฐาน y 351.46 รัศมี 57.14
+ * วางปากโดยวัดจาก "กึ่งกลางระหว่างตาที่ฐานตา" (286.72, 351.46) สเกลด้วยรัศมีตา — ปรับขนาด/ระยะตาแล้วปากตามไปด้วย
+ * ไม่ผูกกับพิกัดผืนตรง ๆ · breathe ยืดปากลงจากขอบบนนิด ๆ แบบปากเดิม (นิ่งสนิทอ่านเป็นสติกเกอร์)
+ */
+function drawLaughMouth(ctx, { X, Y, sx, eyeR, baseY, breathe }) {
+  const s = (eyeR * sx) / 57.14
+  const ox = X(0) - 286.72 * s
+  /* ยกปากขึ้นจากตำแหน่งในแบบ 12 หน่วย (~0.2 รัศมีตา) — Joe 2026-12-19 "ขยับปากขึ้นเล็กน้อย" */
+  const oy = Y(baseY) - (351.46 + 12) * s
+  ctx.save()
+  ctx.translate(ox, oy)
+  ctx.scale(s, s)
+  /* ยืดตามแนวตั้งรอบขอบบนของปาก (หลังตั้งตรงแล้วอยู่ที่ y 418) */
+  ctx.translate(0, 418)
+  ctx.scale(1, breathe)
+  ctx.translate(0, -418)
+  /**
+   * ตั้งปากให้ตรง (Joe 2026-12-19 "ปากเบี้ยว") — ในแบบปากเอียง 15.5° (ขอบบนลาดลงขวา 27/97)
+   * บนหัว 3D ที่เอียงตามท่าอยู่แล้ว อ่านเป็นปากเบี้ยว · หมุนกลับรอบกึ่งกลางปาก (295, 440) ให้ขอบบนขนานแนวตา
+   * ทรงในแบบจริง ๆ คือตัว D สมมาตรที่ถูกหมุน — ตั้งตรงแล้วก้นปากอยู่กลางพอดี (คำนวณจากจุดของ path)
+   */
+  ctx.translate(295, 440)
+  ctx.rotate(-Math.atan2(26.983, 97.138))
+  ctx.translate(-295, -440)
+  ctx.beginPath()
+  ctx.moveTo(246.862, 404)
+  ctx.lineTo(344, 430.983)
+  ctx.bezierCurveTo(335.053, 463.98, 322.609, 474.126, 284.933, 476.468)
+  ctx.bezierCurveTo(279.511, 476.805, 274.133, 475.124, 269.887, 471.735)
+  ctx.bezierCurveTo(247.966, 454.244, 238.866, 439.146, 246.862, 404)
+  ctx.closePath()
+  ctx.fillStyle = '#B53D2A'
+  ctx.fill()
+  ctx.clip()
+  /**
+   * ลิ้น: วางในกรอบที่ตั้งตรงแล้ว (หมุนกลับคืนการตั้งปาก — clip ยังอยู่ตามทรงปาก)
+   * ในแบบศูนย์ลิ้นอยู่ (269.17, 469.17) = (277.9, 475.0) ในกรอบตั้งตรง
+   * เลื่อนลงซ้ายนิดหนึ่ง (−6, +5) — Joe 2026-12-19 "ขยับลิ้นลงซ้ายลงน้อย"
+   */
+  ctx.translate(295, 440)
+  ctx.rotate(Math.atan2(26.983, 97.138))
+  ctx.translate(-295, -440)
+  ctx.beginPath()
+  ctx.arc(277.9 - 6, 475 + 5, 43.1724, 0, Math.PI * 2)
+  ctx.fillStyle = '#EF7270'
+  ctx.fill()
+  ctx.restore()
+}
+
+/**
+ * ปากของหน้าแบบ Figma (1576:3863) อย่างเดียว: ยิ้มมุมขวา (โค้งตื้นยกปลายขวา) เส้นหนา 4 หน่วยแบบ
+ * แยกออกมาให้หน้าแบบ 'figma-mouth' ใช้คู่กับตา/คิ้วเดิมของ hero (Joe 2026-12-19 "เอาตาคิ้วเดิม แต่เอาปากนี้")
+ */
+function drawFigmaMouth(ctx, { X, Y, sx, eyeR, mouthX, mouthY }) {
+  const u = (eyeR * sx) / 22.5
   const mx = X(mouthX)
   const my = Y(mouthY)
+  ctx.save()
+  ctx.lineWidth = 4 * u
+  ctx.lineCap = 'round'
   ctx.strokeStyle = '#16121f'
   ctx.beginPath()
   ctx.moveTo(mx - 11.5 * u, my - 2 * u)
   ctx.bezierCurveTo(mx - 5 * u, my + 4.5 * u, mx + 1 * u, my + 5 * u, mx + 12 * u, my + 1.5 * u)
   ctx.stroke()
+  ctx.restore()
 }
 
 export function Mascot({
@@ -710,6 +775,8 @@ export function Mascot({
   print = null,
   /** ลมที่พัดเสื้อ — { on, amp, freq, speed, dir } (dir = เรเดียนบนระนาบพื้นโลก) */
   wind = null,
+  /** ป้ายห้อยคอพนักงาน (newhero/Lanyard) — พริ้วตามลมชุดเดียวกับเสื้อ + ความเฉื่อยตอนตัวขยับ */
+  lanyard = false,
   scale = 1,
   rotation = [0, 0, 0],
   /** true = หันหลังให้กล้อง (หัวยังหันตามเมาส์) */
@@ -1152,6 +1219,17 @@ export function Mascot({
         }
       }
     })
+
+    /**
+     * กล่องหัวไม่รับเงา (Joe 2026-12-19 "แก้เส้นเงาตรงหน้าผาก")
+     * ผมหน้าม้ายิงเงาลงหน้าผากเป็นแถบบาง — หัวเล็กเทียบกับ shadow map ทั้งฉาก (2048 ครอบ 68 หน่วย ≈ 0.03 หน่วย/เท็กเซล)
+     * ขอบเงาเลยแตกเป็นเส้นประตามแนวผม · หน้าการ์ตูน (FacePlane) ไม่รับเงาอยู่แล้ว หัวไม่รับด้วยจึงไม่เกิดรอยต่อ
+     * userData.receiveShadow = false บอก pass ที่ติดธงเงาทั้งฉาก (ShadowFlags ใน newhero) ไม่ให้เปิดกลับ
+     */
+    if (parts.head) {
+      parts.head.receiveShadow = false
+      parts.head.userData.receiveShadow = false
+    }
 
     // ย้ายชิ้นส่วนหัวทั้งหมดเข้ากลุ่มเดียว โดยคงตำแหน่งโลกไว้ (attach ไม่ใช่ add)
     const g = new THREE.Group()
@@ -4397,6 +4475,10 @@ export function Mascot({
 
       /** สีหน้าจากแบบ Figma (Joe Space 1576:3863) — วาดแทนตา/คิ้ว/ปากปกติ ตำแหน่งชุดเดียวกับหน้าใน hero */
       const figma = face.group.userData.faceStyle === 'figma'
+      /** 'figma-mouth' = ตา/คิ้วเดิมของ hero + ปากยิ้มมุมปากจากแบบเดียวกัน (hero 2026-12-19) */
+      /** 'laugh' = ตา/คิ้วเดิม + ปากหัวเราะ hero-face 4 (Figma 1734:4025) — ปากชุดปัจจุบันของ hero */
+      const laugh = face.group.userData.faceStyle === 'laugh'
+      const figmaMouth = figma || laugh || face.group.userData.faceStyle === 'figma-mouth'
       /* shut (0..1, ไม่ส่ง = 0): หลับตายิ้ม — ครึ่งแรกตาขาวยุบลงหาฐาน · เกินครึ่งวาดเป็นเส้นโค้ง "^" แทนตา (ท่าเตรียมพุ่งของ skate) */
       const shut = fp.shut ?? 0
       /*
@@ -4560,12 +4642,14 @@ export function Mascot({
         ctx.restore()
       }
       if (figma) drawFigmaFace(ctx, { X, Y, sx, sy, gap, eyeR, baseY, browY, mouthX, mouthY, k })
+      else if (laugh) drawLaughMouth(ctx, { X, Y, sx, eyeR, baseY, breathe })
+      else if (figmaMouth) drawFigmaMouth(ctx, { X, Y, sx, eyeR, mouthX, mouthY })
       /*
        * smile (0..1, ไม่ส่ง = 0): ปากยิ้มปิด เส้นโค้งหงาย แทนแท่งปากเปิด — หน้า favicon (Joe 2026-12-07)
        * smileW = ครึ่งความกว้าง (หน่วย W) · smirk = มุมปากข้างหนึ่งยกขึ้น (−1..1) ยิ้มมุมปากแบบเจ้าเล่ห์
        */
       const smile = fp.smile ?? 0
-      if (!figma && smile > 0) {
+      if (!figmaMouth && smile > 0) {
         const hw = (fp.smileW ?? 0.09) * W * sx
         const mcx = X(mouthX)
         const mcy = Y(mouthY)
@@ -4582,7 +4666,7 @@ export function Mascot({
         ctx.restore()
       }
       // ปาก: แท่งมนแนวตั้ง + ลิ้นครึ่งวงกลมที่ก้น
-      if (!figma && !(smile > 0)) {
+      if (!figmaMouth && !(smile > 0)) {
       const mw = mouthW * sx
       const mh = mouthH * sy
       const mcx = X(mouthX)
@@ -4676,6 +4760,8 @@ export function Mascot({
       <group ref={root} position={position} scale={scale} rotation={rotation}>
         <primitive object={model} />
         <Legs rig={rig} shoe={shoe} />
+        {/* ลูกของ root เดียวกับโมเดล = เอียง/พับตามลำตัว · พิกัดในไฟล์ป้ายเป็นหน่วยโมเดล */}
+        {lanyard && <Lanyard wind={wind} />}
       </group>
       {/* จับลาก — อยู่นอก group ของ mascot เพราะตำแหน่งถูกเซ็ตเป็นพิกัด world ทุกเฟรม */}
       <mesh

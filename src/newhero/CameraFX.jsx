@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useFrame, useThree } from '@react-three/fiber'
+import { invalidate, useFrame, useThree } from '@react-three/fiber'
 import { devK } from './devMode'
 
 /**
@@ -62,6 +62,9 @@ const FRAG = /* glsl */ `
   uniform sampler2D uMask;
   uniform float uMaskOn;
   uniform float uMaskMix;
+  /** หลุดโฟกัสรอบตัวละคร (0 = ปิด) — นอกหน้ากากเบลอ/หรี่ · uFocusR = รัศมีเบลอเป็นพิกเซลของบัฟเฟอร์ */
+  uniform float uFocus;
+  uniform float uFocusR;
 
   /**
    * แปลง linear -> sRGB เอง
@@ -262,6 +265,33 @@ const FRAG = /* glsl */ `
         alpha = max(alpha, clamp(max(r.r, max(r.g, r.b)), 0.0, 1.0));
       }
     }
+    /*
+     * ชี้ตัวละคร = ของอื่นหลุดโฟกัส (Joe 2026-12-20 "ตอน hover ตัวละครผมต้องการให้ unfocus object อื่น ๆ")
+     * เบลอแบบจานกลม 24 จุด (เกลียวมุมทอง) นอกหน้ากากตัวละคร แล้วหรี่/ลดสีนิด ตัวละครคงคม
+     * จุดที่ตกในตัวละครไม่นับ (ถ่วงด้วย 1 − หน้ากาก) — ไม่งั้นสีตัวละครฟุ้งออกมาเป็นขอบเรืองรอบตัว (Joe "hover focus ไม่เลิศ")
+     */
+    if (uFocus > 0.001) {
+      float fm = texture2D(uMask, sc(uvG)).r;
+      if (fm < 0.999) {
+        vec3 acc = vec3(0.0);
+        float wsum = 0.0;
+        /* หมุนเกลียวต่อพิกเซลด้วยนอยส์ (interleaved gradient noise) — จุดสุ่มน้อยแล้วเห็นเป็นภาพซ้อนเป็นชั้น หมุนแล้วกลายเป็นเกรนละเอียดแทน */
+        float jit = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        for (int i = 0; i < 24; i++) {
+          float fi = float(i) + 0.5;
+          float rr = sqrt(fi / 24.0) * uFocusR;
+          float aa = fi * 2.39996 + jit;
+          vec2 su = uvG + vec2(cos(aa), sin(aa)) * rr * uTexel;
+          float w = 1.0 - texture2D(uMask, sc(su)).r;
+          acc += texture2D(uTex, sc(su)).rgb * w;
+          wsum += w;
+        }
+        vec3 bl = wsum > 0.01 ? acc / wsum : col;
+        float lb = dot(bl, vec3(0.2126, 0.7152, 0.0722));
+        bl = mix(bl, vec3(lb), 0.1 * uFocus) * (1.0 - 0.08 * uFocus);
+        col = mix(bl, col, fm);
+      }
+    }
     // uTone 0 = ไม่ tone map (โหมดแบน) แค่คูณ exposure แล้วตัดที่ 1
     col = uTone > 0.5 ? acesFilmic(col) : clamp(col * uExposure, 0.0, 1.0);
     /*
@@ -345,6 +375,12 @@ export function CameraFX({
    * ให้มาเมื่อไร rim เกาะเฉพาะเส้นรอบรูปของกิ่งนั้น และ rim = สัดส่วนผสมสี (ดู maskRim) · null = rimGlow ทั้งฉาก
    */
   rimBody = /** @type {{ obj: THREE.Object3D | null } | null} */ (null),
+  /**
+   * หลุดโฟกัสรอบตัวละคร: focusBody = { obj } กิ่งที่คงคม · focusWant() = ความแรงที่ต้องการตอนนี้ 0..1 (อ่านทุกเฟรม)
+   * ค่าจริงไล่ตามแบบหน่วง · 0 ทั้งคู่ = ไม่วาดหน้ากาก ไม่มีต้นทุน
+   */
+  focusBody = /** @type {{ obj: THREE.Object3D | null } | null} */ (null),
+  focusWant = /** @type {(() => number) | null} */ (null),
 }) {
   const { gl, scene, camera, size, viewport } = useThree()
   const self = useRef()
@@ -393,7 +429,10 @@ export function CameraFX({
    * รูปรวมของตัว ไม่สนว่าชิ้นไหนบังชิ้นไหน) · MSAA 4 = ขอบหน้ากากเนียน แถบ rim จึงไม่หยัก
    * จองเฉพาะตอนมี rimBody — ฉากอื่นที่ใช้ CameraFX ไม่จ่ายหน่วยความจำนี้
    */
-  const hasBody = !!rimBody
+  const hasBody = !!rimBody || !!focusBody
+  /** ค่าหลุดโฟกัสปัจจุบัน (หน่วงตาม focusWant) · หน้ากากยังมีของค้างจากเฟรมก่อนไหม */
+  const focusV = useRef(0)
+  const maskDirty = useRef(false)
   const maskRT = useMemo(() => {
     if (!hasBody) return null
     const t = new THREE.WebGLRenderTarget(target.width, target.height, { depthBuffer: false, samples: 4 })
@@ -447,6 +486,8 @@ export function CameraFX({
         uMask: { value: null },
         uMaskOn: { value: 0 },
         uMaskMix: { value: 0 },
+        uFocus: { value: 0 },
+        uFocusR: { value: 0 },
       },
     })
     s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat))
@@ -464,7 +505,7 @@ export function CameraFX({
    * priority 1 = เข้ามาแทนลูปวาดปกติของ r3f ทั้งหมด
    * ต้องสั่งวาดเองทั้งสองรอบ: รอบแรกลงบัฟเฟอร์ รอบสองพ่น quad ลงจอ
    */
-  useFrame(() => {
+  useFrame((_, dt) => {
     const m = post.mat.uniforms
     target.viewport.set(0, 0, target.width, target.height)
     target.scissorTest = false
@@ -501,7 +542,15 @@ export function CameraFX({
     m.uRimL.value.set(m.uRimDir.value.x, m.uRimDir.value.y, -rimBack).normalize()
     const tanHalf = Math.tan((camera.fov * Math.PI) / 360)
     m.uProj.value.set(tanHalf * camera.aspect, tanHalf)
-    m.uMaskOn.value = maskRT ? 1 : 0
+    /* หน้ากากใช้กับ rim เฉพาะเมื่อมี rimBody — หน้ากากที่มีไว้หลุดโฟกัสอย่างเดียวต้องไม่สลับ rim เป็นโหมดเวกเตอร์ */
+    m.uMaskOn.value = maskRT && rimBody ? 1 : 0
+    const want = focusWant ? focusWant() : 0
+    focusV.current += (want - focusV.current) * (1 - Math.exp(-Math.min(dt, 0.1) * 6))
+    if (Math.abs(want - focusV.current) < 0.002) focusV.current = want
+    else invalidate()
+    const fv = maskRT ? focusV.current : 0
+    m.uFocus.value = fv
+    m.uFocusR.value = 11 * dpr * fv
     m.uMaskMix.value = rim * (rimK ? rimK.current : 1)
     m.uMask.value = maskRT ? maskRT.texture : null
 
@@ -510,7 +559,12 @@ export function CameraFX({
     gl.setRenderTarget(target)
     gl.clear()
     gl.render(scene, camera)
-    if (maskRT) drawMask(gl, camera, maskRT, rim > 0 ? rimBody.obj : null, maskList.current)
+    if (maskRT) {
+      const root = rim > 0 && rimBody?.obj ? rimBody.obj : fv > 0 && focusBody?.obj ? focusBody.obj : null
+      /* ไม่มีอะไรต้องวาดและหน้ากากว่างอยู่แล้ว = ข้าม (ไม่ล้างบัฟเฟอร์ทุกเฟรมเปล่า ๆ) */
+      if (root || maskDirty.current) drawMask(gl, camera, maskRT, root, maskList.current)
+      maskDirty.current = !!root
+    }
     gl.setRenderTarget(null)
     gl.clear()
     gl.render(post.scene, post.cam)

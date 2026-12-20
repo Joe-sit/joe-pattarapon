@@ -99,12 +99,23 @@ function inOutA(x: number) {
  * Joe 2026-12-19: เส้นโหลด "สีฟ้าเดียวกับ sky in portal" แล้ว "ไม่เนียนตรงที่มันเป็นสีขาว" — เดิมคลี่เป็นแก้วขาวมีขอบ
  * แล้วค่อยละลายเผยฟ้า = ฟ้า → ขาว → ฟ้า ตอนนี้เป็นฟ้าเดียวกับข้างในบานตั้งแต่เส้นจนละลาย ไม่มีสีอื่นคั่น
  *
- * ตอนรอ (GLASS_DARK): ไล่ทะแยงสามโทนของ SKY_TOP · ตอนคลี่ (GLASS_LIGHT): ไล่แนวตั้งแบบฟ้าในบาน (บน SKY_TOP → ล่าง #b4e2f7)
+ * Joe 2026-12-20 "เอาเส้น loading สีขาว และ bg off white เล็กน้อย": ตอนรอเส้นเป็นขาวล้วนบนพื้นออฟไวต์ (GATE_PAPER) แล้วค่อยกลายเป็นฟ้าตอนคลี่
+ * ตอนรอ (GLASS_DARK): ขาวล้วน · ตอนคลี่ (GLASS_LIGHT): ไล่แนวตั้งแบบฟ้าในบาน (บน SKY_TOP → ล่าง #b4e2f7)
  * สต็อปตามลำดับ: เนื้อ 3 สต็อป (offset 0 / 0.55 / 1) แล้วขอบ 2 สต็อป · [r,g,b,opacity] — ขอบไม่ได้วาดแล้ว (strokeWidth 0)
  * ไม่ import จาก Landscape: ลาก three.js เข้าบันเดิลของด่านโหลด
  */
-const GLASS_DARK = [[124, 205, 243, 1], [105, 196, 239, 1], [88, 184, 232, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
+const GLASS_DARK = [[255, 255, 255, 1], [255, 255, 255, 1], [255, 255, 255, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
 const GLASS_LIGHT = [[105, 196, 239, 1], [105, 196, 239, 1], [180, 226, 247, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
+/**
+ * พื้นของด่าน: ออฟไวต์อ่อน ๆ ให้เส้นขาวเห็นบนพื้น · ใช้ทุกที่ที่เคยเป็นขาวของพื้น (ผ้าคลุม · แผ่นบังมุมจอ · สีพื้นรอบรูฟ้าใน BlobReveal)
+ * ขอบนอกการ์ดของหน้าเป็นขาว — ผ้าคลุมไล่จากสีนี้เป็นขาวตอนเริ่มคลี่ (PAPER_TO_PAGE) ไม่กระโดดตอนถอดผ้า
+ */
+const GATE_PAPER = '#f4f3ef'
+const GATE_PAPER_RGB = '244,243,239'
+/** รางเปล่าของเส้น — เข้มกว่าพื้นนิดเดียว เส้นขาวที่เติมตามความคืบหน้าจึงอ่านออก */
+const GATE_TRACK = '#e3e1db'
+/** ms ที่ผ้าคลุมไล่จาก GATE_PAPER เป็นขาวของหน้า (เวลาจริง เริ่มพร้อมท่าคลี่) */
+const PAPER_TO_PAGE = 450
 /** สีเริ่มของสต็อปเนื้อแก้ว (ตอนรอ) — มาร์กอัปอ่านจาก GLASS_DARK ชุดเดียวกับท่าคลี่ ไม่ใช่เลขซ้ำอีกที่ */
 const glassRgb = (k: number) => `rgb(${GLASS_DARK[k][0]},${GLASS_DARK[k][1]},${GLASS_DARK[k][2]})`
 /** สี/ทิศไล่ของเนื้อเปลี่ยนเป็นแบบฟ้าในบานภายในเท่านี้ของ MORPH แรก (≈0.3s) */
@@ -410,6 +421,11 @@ export function Final2026Gate() {
      * ทางไม่มีบาน = จางด้วย CSS 420ms เวลาจริง → แปลงเป็นนาฬิกาอินโทร
      */
     introGate.clearAt = picked.length ? MORPH : 0.42 * INTRO_SPEED
+    /* ผ้าคลุมไล่จากออฟไวต์เป็นขาวของหน้า — เห็นแค่ที่ขอบนอกการ์ด (ในการ์ดมีแคนวาสฟ้าทับ) ถอดผ้าตอนบานแรกไหลแล้วจึงไม่มีรอยสี */
+    if (veil.current) {
+      veil.current.style.transition = `background-color ${PAPER_TO_PAGE}ms ease`
+      veil.current.style.backgroundColor = '#ffffff'
+    }
     releaseIntro()
     startIntro()
     setIntroDone()
@@ -738,7 +754,7 @@ export function Final2026Gate() {
              * ชั้น mix-blend (difference/saturation) ของมุมล่าง hero จึงถูกวาดครั้งแรกตอนผ้าใส = กลางท่าไถล
              * (คอมไพล์ ~45ms) · ต่างจากขาวล้วนไม่ถึงครึ่งระดับสี มองไม่เห็น
              */
-            if (meltWarm.current === 0 && veil.current) veil.current.style.background = 'rgba(255,255,255,0.998)'
+            if (meltWarm.current === 0 && veil.current) veil.current.style.background = `rgba(${GATE_PAPER_RGB},0.998)`
             meltWarm.current += 1
             if (meltWarm.current > 8) {
               g.removeAttribute('mask')
@@ -765,11 +781,11 @@ export function Final2026Gate() {
 
   if (gone) return null
   return (
-    <div className="pointer-events-none fixed inset-0 z-9998">
+    <div className="pointer-events-none fixed inset-0 z-9998" style={{ '--gate-paper': GATE_PAPER } as React.CSSProperties}>
       {/* พื้นทึบ — ชั้นล่างสุด เปิดออกใต้ช่องที่กำลังคลี่ */}
       <div
         ref={veil}
-        className="absolute inset-0 bg-white"
+        className="absolute inset-0 bg-(--gate-paper)"
         style={{ pointerEvents: morphing ? 'none' : 'auto' }}
         aria-busy={!morphing}
         aria-live="polite"
@@ -812,7 +828,7 @@ export function Final2026Gate() {
           />
         </div>
         {/* ม่านเชดเดอร์ (ขาว → ฟ้า → ฉากจริง) ตัดกรอบมุมมนเดียวกับการ์ดของฉาก — อยู่ใต้เม็ดแก้ว */}
-        <BlobReveal ref={blob} style={{ clipPath: 'inset(var(--v3-frame-gap) var(--v3-frame-gap) 0 round clamp(30px, 3.4vw, 56px))' }} />
+        <BlobReveal ref={blob} base={GATE_PAPER} style={{ clipPath: 'inset(var(--v3-frame-gap) var(--v3-frame-gap) 0 round clamp(30px, 3.4vw, 56px))' }} />
       </div>
       {/* เม็ดแก้ว — ตอนรอเป็นดำ (ไล่ดำเทาบนซ้ายลงดำสนิท) พอคลี่ไล่กลับเป็นแก้วขาวใส ขอบบนสว่าง ไม่มีเงา */}
       <svg
@@ -882,7 +898,7 @@ export function Final2026Gate() {
           <g aria-hidden>
             <path d={RIM_WARM_LINE} fill="url(#v3-gate-glass)" />
             <path d={RIM_WARM_BIG} fill="url(#v3-gate-glass)" />
-            <rect x={0} y={0} width={180} height={130} fill="#fff" />
+            <rect x={0} y={0} width={180} height={130} fill={GATE_PAPER} />
           </g>
         )}
         <g ref={goo} filter={SPLIT_ON ? 'url(#v3-gate-goo)' : undefined}>
@@ -894,7 +910,7 @@ export function Final2026Gate() {
             }}
             d=""
             /* รางเปล่า = ฟ้า portal จาง ๆ (โทนเดียวกับเนื้อ — เดิม #e3ecf9 ฟ้าอมม่วงของ hero) */
-            fill="#ddf1fb"
+            fill={GATE_TRACK}
           />
         ))}
         {Array.from({ length: DOTS }, (_, i) => (

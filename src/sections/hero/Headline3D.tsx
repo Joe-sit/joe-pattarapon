@@ -24,6 +24,7 @@ import { useTuner } from '@/newhero/tuner'
 import { bubbleTravel, setHeadBubbleLive, subscribeBubbleAway } from './bubbleTravel'
 import { WarmShaders } from '@/lib/WarmShaders'
 import { devMode, subscribeDevMode } from '@/newhero/devMode'
+import { BubbleReel } from './BubbleReel'
 
 /**
  * หัวเรื่องจอแรกเป็นตัวอักษรสามมิติจริง — เรขาคณิตอัดขึ้นรูปจากเส้นของฟอนต์เดียวกับหน้า
@@ -1610,6 +1611,8 @@ function SvgArt({ box }: { box: LineBox }) {
     <group>
     <group position={[(-w * s) / 2, (h * s) / 2, 0]} scale={[s, -s, s]} visible={live && !(box.glass && away)}>
       <group position={[-parts.bb.min.x, -parts.bb.min.y, 0]}>
+        {/* show reel ในฟองแก้ว — จอแบนกลางความหนาของแก้ว (ดู ./BubbleReel) */}
+        {box.glass && !CHROME_BUBBLE && <BubbleReel paths={data.paths} z={thick / 2} live={live} />}
         {parts.outline && <mesh geometry={parts.outline} material={chromeMat} />}
         {!parts.outline && parts.list.map((p, i) => (
           <mesh

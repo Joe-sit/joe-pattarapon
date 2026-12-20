@@ -3,15 +3,21 @@ import { gsap } from 'gsap'
 import type { CSSProperties } from 'react'
 import './portfolio2026final.css'
 import './portfolio2026.css'
-import { Logo } from '@/joespresso/Logo'
 import { PlayerCursor } from '@/components/PlayerCursor'
+import { drawLogo, LOGO_PETALS } from '@/joespresso/logoDraw'
 import { Final2026Gate } from './Final2026Gate'
+import { WorksView } from './WorksView'
+import { FaceShotMaker } from '@/sections/hero/FaceShot'
+import { PHONE_FACE } from '@/newhero/WorkPhone'
+import { HERO_HEADLINE } from './final2026Assets'
+import { headlineReady } from '@/sections/hero/headlineReady'
 import { SITE } from '@/config/site'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useGateOpen, useIntroDone } from '@/stores/intro'
 /** ฉาก 3D ของจอแรก — แยก chunk */
 const NewHeroScene = lazy(() => import('@/newhero/NewHeroScene'))
 import { heroView } from '@/newhero/heroView'
+import { heroAnchor } from '@/newhero/heroAnchor'
 import { fadeToArt, Headline3D, Headline3DField, useHeadlineArt } from '@/sections/hero/Headline3D'
 import { GithubIcon, LinkedinIcon } from '@/joespresso/Icons'
 
@@ -95,7 +101,6 @@ function TopBar() {
    * ตอนหน่วง ถ้าดูแค่ทิศแถบจะกะพริบ จึงเก็บเฉพาะการขยับที่เกินระยะหนึ่ง
    */
   const [mode, setMode] = useState<'top' | 'down' | 'up'>('top')
-  const [open, setOpen] = useState(false)
   const lastY = useRef(0)
   const progress = useRef<((p: number) => void) | null>(null)
   /**
@@ -148,13 +153,6 @@ function TopBar() {
     }
   }, [])
 
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open])
-
   return (
     <>
       <header className="v3-nav" data-mode={mode} data-phase={phase}>
@@ -182,10 +180,19 @@ function TopBar() {
             </li>
           </ul>
           )}
-          <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="v3-nav-ham v3-nav-side v3-nav-enter" style={{ '--d': 3 } as CSSProperties}>
-            <span />
-            <span />
-          </button>
+          {/*
+           * Work / About ข้างปุ่มเมนู (Joe 2026-12-19) — ป้ายพลิกม้วนชุดเดียวกับลิงก์กลางแถบ (NavFlip)
+           * Work ยังไม่มีหน้า: Joe ให้ใส่ปุ่มไว้ก่อน ยังไม่ลิงก์ (ไม่มี href = ไม่พาไปไหน) · About = หน้า /about
+           */}
+          <div className="v3-nav-pages">
+            <a className="v3-nav-link v3-nav-side v3-nav-enter" aria-disabled="true" style={{ '--d': 1 } as CSSProperties}>
+              <NavFlip label="Work" />
+            </a>
+            <Link to="/about" className="v3-nav-link v3-nav-side v3-nav-enter" style={{ '--d': 2 } as CSSProperties}>
+              <NavFlip label="About" />
+            </Link>
+          </div>
+          {/* ปุ่มเมนู (☰) กับเมนูข้างที่มันเปิด (Resume / Email) ถอดออก — Joe 2026-12-19 "เอา hamburger ออก" ดู git history ถ้าจะเอากลับ */}
           {/*
            * ปุ่ม Resume (ref aardvarkbookclub.com .button-alt): สองแผ่น ข้อความ + ลูกศร — ชี้แล้วเอียงสวนกันแล้วดีดกลับ
            * พื้นพองนิด ตัวอักษรยุบเป็นคลื่นซ้ายไปขวา · ดู .v3-cta-* ใน portfolio2026final.css
@@ -212,43 +219,6 @@ function TopBar() {
         </div>
       </header>
 
-      {/* เมนูเต็ม: ม่านมืดจาง + การ์ดขาวเลื่อนออกจากซ้าย */}
-      <div
-        aria-hidden={!open}
-        onClick={() => setOpen(false)}
-        className={`fixed inset-0 z-40 bg-[#1d2433]/30 transition-opacity duration-300 ${open ? 'pointer-events-auto cursor-pointer opacity-100' : 'pointer-events-none opacity-0'}`}
-      />
-      <aside
-        aria-label="Menu"
-        aria-hidden={!open}
-        inert={!open}
-        className={`fixed top-[calc(var(--v3-frame-gap)+12px)] bottom-[calc(var(--v3-frame-gap)+12px)] left-[calc(var(--v3-frame-gap)+12px)] z-50 flex w-[min(370px,calc(100vw-48px))] flex-col rounded-[20px] bg-white p-[clamp(24px,2.6vw,38px)] text-[#1d2433] shadow-[0_20px_60px_rgba(20,30,60,0.22)] transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-          open ? 'translate-x-0 opacity-100' : '-translate-x-[110%] opacity-0'
-        }`}
-      >
-        <div className="flex items-center gap-[clamp(32px,4vw,60px)]">
-          <button
-            type="button"
-            aria-label="Close menu"
-            onClick={() => setOpen(false)}
-            className="grid size-[44px] cursor-pointer place-items-center rounded-[12px] border border-[#1d2433]/15 transition-colors duration-200 hover:bg-[#1d2433]/5"
-          >
-            <svg viewBox="0 0 10 10" className="size-[10px]" fill="none" aria-hidden>
-              <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </svg>
-          </button>
-          <Logo width={80} height={28} color="var(--v3-orange)" className="block" />
-        </div>
-        {/* รายการจอในเมนูถอดออก — หน้าเหลือจอเดียว (single landing page 2026-12-19) */}
-        <div className="mt-auto grid grid-cols-2 gap-y-[14px] border-t border-[#1d2433]/12 pt-[clamp(20px,3svh,32px)] text-[15px]">
-          <a href={SITE.resumeUrl} target="_blank" rel="noreferrer" className="flex cursor-pointer items-center gap-[8px] hover:text-[var(--v3-orange)]">
-            Resume <Chevron />
-          </a>
-          <a href={`mailto:${SITE.email}`} className="flex cursor-pointer items-center gap-[8px] hover:text-[var(--v3-orange)]">
-            Email <Chevron />
-          </a>
-        </div>
-      </aside>
     </>
   )
 }
@@ -282,12 +252,7 @@ function NavFlip({ label }: { label: string }) {
  * รูปทรงเดียวกับ joespresso/Logo ทุกเส้น (mask ตัดมุม J กับช่องใน E) แต่ id ของ mask แยกของตัวเอง
  */
 /** ปลายทางของกลีบตัว O (ตรงกับ joespresso/Logo) — ท่าโผล่: ทุกกลีบเริ่มซ้อนกันกลางตัว O แล้วแยกออก หมุนเข้ามุม */
-const PETALS = [
-  { cx: 117.717, cy: 62.9484, rx: 15.1684, ry: 18.4624, rot: 59.365 },
-  { cx: 126.342, cy: 20.4592, rx: 15.1684, ry: 18.4624, rot: 59.365 },
-  { cx: 99.732, cy: 41.2846, rx: 14.1752, ry: 19.4078, rot: 28.5804 },
-  { cx: 144.851, cy: 41.4516, rx: 14.1752, ry: 19.4078, rot: 28.5804 },
-]
+const PETALS = LOGO_PETALS
 /** ทั้งคำไถลจากซ้ายระหว่างประกอบร่าง (หน่วย viewBox) — ค่าเดียวกับสปแลช */
 const SLIDE_FROM = -80
 
@@ -441,7 +406,7 @@ function ProgressLogo({ bind, play, onBuilt }: { bind: React.RefObject<((p: numb
   }, [play])
 
   return (
-    <svg ref={root} width={74} height={30} viewBox="-10 -10 259 104" className="v3-logo block" role="img" aria-label="Joe" onPointerEnter={greet}>
+    <svg ref={root} width={84} height={34} viewBox="-10 -10 259 104" className="v3-logo block" role="img" aria-label="Joe" onPointerEnter={greet}>
       <defs>
         <mask id="v3p-j" maskUnits="userSpaceOnUse" x="-10" y="-10" width="259" height="104">
           <rect x="-10" y="-10" width="259" height="104" fill="white" />
@@ -642,7 +607,7 @@ function NavMark({ bind, play, onBuilt }: { bind: React.RefObject<((p: number) =
       <span ref={coin} className="v3-nav-mark-logo v3-coin" onClick={press}>
         <canvas ref={meltCv} className="v3-coin-melt" aria-hidden />
         {Array.from({ length: COIN_LAYERS }, (_, i) => (
-          <svg key={i} width={74} height={30} viewBox="-10 -10 259 104" className={i === COIN_LAYERS - 1 ? 'v3-coin-edge v3-coin-back' : 'v3-coin-edge'} style={{ '--z': i + 1 } as CSSProperties} aria-hidden>
+          <svg key={i} width={84} height={34} viewBox="-10 -10 259 104" className={i === COIN_LAYERS - 1 ? 'v3-coin-edge v3-coin-back' : 'v3-coin-edge'} style={{ '--z': i + 1 } as CSSProperties} aria-hidden>
             <LogoShapes />
           </svg>
         ))}
@@ -656,32 +621,13 @@ const COIN_LAYERS = 6
 /** โอกาสที่กดแล้วเหรียญหมุน (ที่เหลือ = แตกเป็น ASCII ตรงจุดกด) */
 const COIN_SPIN_CHANCE = 0.5
 /** แตก ASCII: ขนาดโลโก้ (px) · ขอบผ้าใบเผื่อตัวอักษรกระเด็น · ช่องตัวอักษร · รัศมีที่แตกรอบจุดกด · เวลาก่อนแม่เหล็กเริ่มดูด (วินาที) */
-const MELT = { W: 74, H: 30, PAD: 22, CELL: 4, R: 13, MAG_AT: 0.3 }
+/* โลโก้ 84×34 (Joe 2026-12-20 "ขยาย logo joe เล็กน้อย" — เดิม 74×30) · ชั้นละลายต้องขนาดเดียวกับโลโก้ */
+const MELT = { W: 84, H: 34, PAD: 22, CELL: 4, R: 13, MAG_AT: 0.3 }
 const MELT_GLYPHS = '01#*+=<>/{}$%&@'
 const pickGlyph = () => MELT_GLYPHS[Math.floor(Math.random() * MELT_GLYPHS.length)]
 /** ตัวอักษรหนึ่งช่องที่แตกออก: ช่องเดิม (col,row / hx,hy) · ตำแหน่ง ความเร็ว · เวลาที่โดนกดล่าสุด · กลับถึงช่องแล้วหรือยัง */
 type Bit = { col: number; row: number; hx: number; hy: number; x: number; y: number; vx: number; vy: number; t0: number; c: string; home: boolean }
 /** วาดรูปโลโก้ (ท่าประกอบเสร็จ เหมือน LogoShapes) ลง g ที่ตั้ง transform เป็นพิกัด viewBox แล้ว ด้วย fillStyle ปัจจุบัน */
-function drawLogo(g: CanvasRenderingContext2D) {
-  g.fill(new Path2D('M0 0H81V43.5C81 65.8675 62.8675 84 40.5 84V84C18.1325 84 0 65.8675 0 43.5V0Z'))
-  g.globalCompositeOperation = 'destination-out'
-  g.fill(new Path2D('M31 30H55V48A12 12 0 0 1 31 48Z'))
-  g.fillRect(-10, -10, 42, 41)
-  g.globalCompositeOperation = 'source-over'
-  for (const p of PETALS) {
-    g.beginPath()
-    g.ellipse(p.cx, p.cy, p.rx, p.ry, (p.rot * Math.PI) / 180, 0, Math.PI * 2)
-    g.fill()
-  }
-  g.fill(new Path2D('M174 2H232V81H174V61H162V22H174Z'))
-  g.globalCompositeOperation = 'destination-out'
-  g.beginPath()
-  g.roundRect(185, 22, 31, 10, 5)
-  g.fill()
-  g.fill(new Path2D('M190 51H239V61H190A5 5 0 0 1 190 51Z'))
-  g.globalCompositeOperation = 'source-over'
-  g.fillRect(231, 10, 8, 31.5)
-}
 /** ผ้าใบโลโก้ทึบสี color ขนาด w×h (px) ที่ความละเอียด dpr */
 function logoSolid(w: number, h: number, dpr: number, color: string) {
   const c = document.createElement('canvas')
@@ -704,14 +650,6 @@ function logoMask(w: number, h: number) {
   const a = g.getImageData(0, 0, w, h).data
   for (let i = 0; i < w * h; i++) out[i] = a[i * 4 + 3] > 110 ? 1 : 0
   return out
-}
-
-function Chevron() {
-  return (
-    <svg viewBox="0 0 5 10" className="h-[9px] w-[5px]" fill="none" aria-hidden>
-      <path d="m1 9 2.384-2.384a2.286 2.286 0 0 0 0-3.232L1 1" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  )
 }
 
 
@@ -813,7 +751,7 @@ const HERO_SOCIAL = [
   { name: 'LinkedIn', Icon: LinkedinIcon, href: SITE.linkedIn },
 ]
 
-/** มุมล่างของจอแรก — โซเชียล (ซ้าย) + บทบาท/ที่อยู่ (ขวา) · ghost = สำเนาเทาสำหรับชั้นดูดสี (ไม่มีลิงก์ ไม่รับเมาส์) */
+/** มุมล่างของจอแรก — โซเชียล (ซ้าย · บทบาท/ที่อยู่ฝั่งขวาแยกไป HeroRole) · ghost = สำเนาเทาสำหรับชั้นดูดสี (ไม่มีลิงก์ ไม่รับเมาส์) */
 function HeroCorner({ ghost = false }: { ghost?: boolean }) {
   return (
     <>
@@ -844,13 +782,131 @@ function HeroCorner({ ghost = false }: { ghost?: boolean }) {
           </li>
         ))}
       </ul>
-      {/* บทบาท + ที่อยู่ ชิดมุมขวาล่างของจอ — อยู่นอกกล่องเนื้อหา 1440 (Joe 2026-12-05: ต้องชิดมุมขวาล่างเลย) */}
-      <p style={ghost ? { color: '#808080' } : undefined} className="v3-in v3-hero-based absolute right-[clamp(20px,2.6vw,40px)] bottom-[clamp(20px,4.4svh,44px)] z-20 m-0 text-right leading-snug [--v3-in-delay:1040ms]">
-        <span className="block text-[15px] font-semibold">UX/UI Designer</span>
-        <span className="block text-[13px] opacity-90">Based in Bangkok, Thailand</span>
-      </p>
     </>
   )
+}
+
+/**
+ * หัวเรื่องฝั่งขวาของ hero (Joe 2026-12-20 ม็อกอัป: "UX/UI" ตัวเล็ก · "Designer" ตัวโต · สองบรรทัดใต้คำ · สวิตช์คร่อมเหนือท้ายคำ)
+ * สามบรรทัดใต้คำเป็นตัวเนื้อความ (--v3-body = Mulish) · ข้อความเป็นของ Joe (ม็อกอัป แล้วเปลี่ยนสามบรรทัดใต้คำตามที่ Joe พิมพ์มา · แก้แค่ตัวสะกด experiece) แทนคำชั่วคราว Bring your ideas to life · ขาวทั้งก้อน ฟอนต์หัวเรื่องของเว็บ (Open Runde)
+ * วางกลางค่อนล่างของจอ ชิดขวา เว้นระยะจากขอบการ์ด · สวิตช์เป็นเมชในฉาก 3D (กดได้เหมือนเดิม) ไม่ใช่รูป —
+ * หน้านี้วัดกรอบคำ Designer ลง heroAnchor ทุกครั้งที่ผังเปลี่ยน แล้วฉากวางสวิตช์เกาะกรอบนั้น (newhero/AnchorPlace)
+ * วัดที่กล่องห่อคำ ไม่ใช่ตัวคำ — ตัวคำมีแอนิเมชันลอยขึ้น (v3-in) กรอบของมันขยับระหว่างโผล่
+ */
+/**
+ * หัวเรื่อง UX/UI Designer — เปิด (ลองปิดแล้วทำการ์ดผลงานขอบขวาแทน Joe "ไม่เลิศ … เอา headline กลับมา")
+ * ปิด (false) แล้วสวิตช์ที่เกาะคำ Designer ซ่อนตามไปด้วย (heroAnchor.on = false — newhero/AnchorPlace)
+ */
+const HERO_ROLE = true
+
+/** สามท่อนที่ฉากเล่นท่าโผล่ (entrance ใน newhero/AnchorPlace) — ลำดับจังหวะ: 0 UX/UI · 1 Designer · 2 ย่อหน้า */
+type HlRefs = {
+  word: React.RefObject<HTMLDivElement | null>
+  p0: React.RefObject<HTMLParagraphElement | null>
+  p1: React.RefObject<HTMLDivElement | null>
+  p2: React.RefObject<HTMLParagraphElement | null>
+}
+
+/**
+ * ก้อนหัวเรื่อง: ตัวหนังสือแบน ไม่เอียง (Joe "เอาแบบเดิมที่ยังไม่ skew และไม่ 3D" — เคยลอง skew / ระนาบเอียง / ตัวอักษร 3D แล้วไม่เอา)
+ * สวิตช์อยู่หลังคำ (Joe "เอาสวิตช์ไว้หลังคำ"): ตัวหนังสือ HTML ซ้อนบนแคนวาสฉาก ทึบเต็มทุกตัว บังขอบล่างของรางเอง
+ * (เดิมตรงที่บังสวิตช์เป็นเส้นขอบ — ชั้นเส้นขอบ/เจาะรูถอดออกแล้ว)
+ * ฉากเลื่อนกล่องตามกล้องทุกเฟรม (HeadlineParallax ใน newhero/AnchorPlace)
+ */
+function HeroRoleBlock({ refs }: { refs: HlRefs }) {
+  return (
+    <>
+    {/* หัวเรื่อง (UX/UI + Designer) กลางแนวตั้งฝั่งขวา — ย่อหน้าแยกไปมุมขวาล่าง (Joe "เอาไปขวาล่าง") ก้อนเหลือแค่สองบรรทัดจึงกึ่งกลางที่ 50% */}
+    <div className="absolute top-1/2 right-[calc(var(--v3-frame-gap)+clamp(40px,4.4vw,96px))] z-20 -translate-y-1/2 font-(family-name:--v3-display) text-white">
+      {/* ขอบซ้ายตรงกันเป๊ะ (Joe "align ตรงกันเป๊ะในแกน y"): ทุกบรรทัดดึงซ้ายเท่าช่องว่างหน้าตัวแรกของฟอนต์ (วัดจาก measureText · em จึงถูกทุกขนาด) */}
+      <p ref={refs.p0} className="m-0 ml-[-0.05em] text-[clamp(13px,1.1vw,21px)] leading-none font-bold tracking-[-0.01em] opacity-0">
+        UX/UI
+      </p>
+      <div ref={refs.word} className="w-max">
+        <div ref={refs.p1} className="opacity-0">
+          <h2 className="m-0 ml-[-0.05em] text-[clamp(56px,5.8vw,112px)] leading-[0.98] font-bold tracking-[-0.04em]">Designer</h2>
+        </div>
+      </div>
+    </div>
+    {/* ย่อหน้ามุมขวาล่าง — ขอบขวาแนวเดียวกับหัวเรื่อง · ยังเลื่อนตามกล้องกับหัวเรื่อง (อยู่ในกล่อง par เดียวกัน) */}
+    <p
+      ref={refs.p2}
+      className="absolute right-[calc(var(--v3-frame-gap)+clamp(40px,4.4vw,96px))] bottom-[clamp(28px,6.5svh,72px)] z-20 m-0 font-(family-name:--v3-body) text-[clamp(13px,1.05vw,19px)] leading-[1.4] font-semibold text-white opacity-0"
+    >
+      <span className="ml-[-0.02em] block">With a background of developer, I bring the gap</span>
+      <span className="ml-[-0.07em] block">between technology and human interaction into</span>
+      <span className="ml-[-0.06em] block">impact digital product for 2+ years of experience</span>
+    </p>
+    </>
+  )
+}
+
+function HeroRole() {
+  const word = useRef<HTMLDivElement>(null)
+  /* กล่องเต็มจอที่ฉากเลื่อน/ย่อขยายตามกล้องทุกเฟรม (HeadlineParallax) — วัดคำต้องถอด transform นี้ออกก่อน ไม่งั้นได้ตำแหน่งที่เลื่อนแล้ว */
+  const par = useRef<HTMLDivElement>(null)
+  const p0 = useRef<HTMLParagraphElement>(null)
+  const p1 = useRef<HTMLDivElement>(null)
+  const p2 = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    const el = word.current
+    if (!el) return
+    heroAnchor.el = par.current
+    heroAnchor.parts = [
+      { el: p0.current, i: 0 },
+      { el: p1.current, i: 1 },
+      { el: p2.current, i: 2 },
+    ]
+    const measure = () => {
+      const p = par.current
+      const keep = p ? p.style.transform : ''
+      if (p) p.style.transform = ''
+      const r = el.getBoundingClientRect()
+      if (p) p.style.transform = keep
+      heroAnchor.x = r.left
+      heroAnchor.y = r.top
+      heroAnchor.w = r.width
+      heroAnchor.h = r.height
+      heroAnchor.cx = r.left + r.width / 2
+      heroAnchor.cy = r.top + r.height / 2
+      heroAnchor.vw = p ? p.clientWidth : window.innerWidth
+      heroAnchor.vh = p ? p.clientHeight : window.innerHeight
+      heroAnchor.on = r.width > 0
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    window.addEventListener('resize', measure)
+    void document.fonts?.ready.then(measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+      heroAnchor.on = false
+      heroAnchor.el = null
+      heroAnchor.parts = []
+    }
+  }, [])
+  return (
+    <div ref={par} className="absolute inset-0 will-change-transform">
+      <HeroRoleBlock refs={{ word, p0, p1, p2 }} />
+    </div>
+  )
+}
+
+/**
+ * หัวเรื่อง 3D ปิดอยู่ (HERO_HEADLINE) — บอกด่านโหลดว่าหน้านี้ไม่มีหัวเรื่องให้รอ
+ *
+ * ด่านรอ headlineReady.armed ซึ่งปกติบล็อกหัวเรื่อง (Headline3DField) ตั้งตอน mount ถ้าไม่มีบล็อกเลย
+ * ธงนี้ไม่ถูกตั้ง ด่านค้างจนหมดเวลารอ (GIVE_UP_AFTER) · pending เป็นศูนย์อยู่แล้ว ไม่มีอะไรต้องปั้น
+ */
+function NoHeadline() {
+  useEffect(() => {
+    headlineReady.armed = true
+    return () => {
+      headlineReady.armed = false
+    }
+  }, [])
+  return null
 }
 
 function LifeArt() {
@@ -940,6 +996,8 @@ export function Portfolio2026FinalPage() {
           ชิ้นที่ต้องกดได้เปิด pointer-events ของตัวเอง (ฟองคำพูด/ชั้นคอมเมนต์) */}
       <section id="hero" data-screen="hero" className="pointer-events-none relative h-[100svh] w-full">
         <div id="hero-pin" className="fixed inset-x-0 top-0 z-20 h-[100svh]">
+          {/* หัวเรื่อง 3D UI → UX + ป้าย Designer อยู่ในฉาก hero (newhero/NewHeroScene · UXWord) — โปรแกรมอ่านจออ่านไม่ได้ h1 จริงซ่อนไว้ตรงนี้ */}
+          <h1 className="sr-only">UX/UI Designer</h1>
           <div className="relative mx-auto h-full w-full max-w-[1440px]">
             {/* ชั้นรับคลิกของโหมดคอมเมนต์ — คลุมทั้งจอแรก ปักหมุดตรงที่คลิก */}
             {commenting && (
@@ -964,7 +1022,9 @@ export function Portfolio2026FinalPage() {
               </div>
             )}
 
-            {/* หัวเรื่องอยู่กลางแนวตั้ง (my-auto) ในคอลัมน์ขวา */}
+            {/* หัวเรื่องอยู่กลางแนวตั้ง (my-auto) ในคอลัมน์ขวา · ปิดไว้ก่อนด้วย HERO_HEADLINE (ดู final2026Assets) */}
+            {!HERO_HEADLINE && <NoHeadline />}
+            {HERO_HEADLINE && (
             <div className="v3-hero-copy pointer-events-none relative z-10 ml-auto flex h-[100svh] w-[min(46%,560px)] flex-col pt-[clamp(56px,8svh,100px)] pl-[clamp(24px,7.3vw,116px)] pr-[clamp(4px,0.4vw,8px)] pb-[clamp(24px,14svh,143px)] text-[var(--v3-hero-ink)]">
               <Headline3DField active className="v3-hero-skew my-auto flex flex-col items-start gap-[clamp(12px,3.5svh,36px)]">
                 <Headline3D text="Bring your" className="v3-h1" />
@@ -989,6 +1049,7 @@ export function Portfolio2026FinalPage() {
                 </div>
               </Headline3DField>
             </div>
+            )}
 
             {/* โหมดคอมเมนต์เปิด/ปิดด้วยฟองคำพูดในฉาก ซึ่ง screen reader อ่านไม่ได้ — ปุ่มคู่นี้คือทางเดียวกันสำหรับคีย์บอร์ดกับ AT */}
             <div className="sr-only">
@@ -1012,7 +1073,15 @@ export function Portfolio2026FinalPage() {
         <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[100svh] mix-blend-saturation" aria-hidden>
           <HeroCorner ghost />
         </div>
+        <div className="pointer-events-none fixed inset-x-0 top-0 z-20 h-[100svh]">
+          {HERO_ROLE && <HeroRole />}
+        </div>
       </section>
+      {/* หน้าผลงาน (placeholder) — กดจอมือถือในฉาก แล้วเครื่องแปลงร่างเป็นการ์ดใบหน้า ใบอื่นซ้อนบน/ล่าง */}
+      <WorksView root={rootRef} />
+      {/* ภาพจอมือถือในฉาก (หน้าตัวละคร + ชั้น echo สีรุ้ง ชุดเดียวกับเครื่องในบท Code) — ปั้นครั้งเดียวบนแคนวาสนอกจอ ใต้ด่านโหลด แล้วถอดตัวเอง
+          (newhero/WorkPhone อ่าน faceShot) · ตอนนี้จอเป็นเทา placeholder (PHONE_FACE = false) ไม่ต้องปั้น */}
+      {PHONE_FACE && <FaceShotMaker />}
     </div>
   )
 }

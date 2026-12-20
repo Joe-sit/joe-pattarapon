@@ -97,6 +97,14 @@ function bakeGradient(geo, from, to, dir = [1, -1, 0]) {
 const TRACK = ['#ffffff', '#dfe3ff']
 /** ปุ่ม: แผ่นม่วงแบนด้าน หน้าสว่าง ผนังข้างเข้มลง — ไล่ตามความลึก ไม่ใช่ตามแนวทแยง */
 const KNOB = ['#9b6cff', '#6b3fe6']
+/**
+ * ปุ่มสีส้มของฝั่ง Design (Joe 2026-12-19 "สีส้มนะ" — คู่กับไอคอนปากกา)
+ * ส้มเดียวกับชิป Designer ในฟอง (ROLE_COLORS ใน sections/hero/BubbleTraveler: #ff6a1a)
+ * ผนังข้าง = ส้มนั้นคูณเทาของการอบ (#b4b0c6) แบบที่ชิปทำ → สีออกมาเท่ากันทั้งสองที่
+ */
+export const KNOB_DESIGN = ['#ff6a1a', '#b44914']
+/** ปุ่มฝั่ง dev (</> ม่วง) — ใช้เป็นหน้ารองของสวิตช์ที่สลับ dev ↔ design (ดู Switch alt) */
+export const KNOB_DEV = KNOB
 const ICON = '#ffffff'
 /**
  * ซ่อนเส้นขอบเฉพาะตอนถูกวาดลงบัฟเฟอร์ของกระจก (transmission) ไม่ใช่ทุกบัฟเฟอร์
@@ -181,7 +189,34 @@ function useGlassBuffer(meshRef, resolution, enabled) {
  * iconRef = กลุ่มไอคอน `</>` (คนใช้หมุน/ย่อเองได้) · children = ของอื่นบนหน้าปุ่ม (พิกัดหน้าปุ่ม)
  * colors = [หน้า, หลัง] ที่อบลงจุด (ไล่ตามความหนา) · matRef = วัสดุของปุ่ม (อบเป็นเทาแล้วย้อมสีทับ = เปลี่ยนสีปุ่มได้ทั้งก้อน)
  */
-export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, matRef, children, ...props }) {
+/**
+ * ไอคอนปากกา (design) — PenNib ของ Figma (Joe-Space 1700:3963 · Phosphor PenNib regular 24×24 เส้น 1.5)
+ * ถอดเป็นเส้นกลางของ stroke ชุดเดียวกับ ICON_PEN ใน sections/hero/BubbleTraveler (ไอคอน Designer ในฟอง)
+ * [x1, y1, x2, y2] หน่วย SVG 24×24 แกน y ลง · ตัวปากกา 5 เส้น · ร่องจากปลายถึงวง · ฝาบนขวา 3 เส้น
+ */
+export const PEN_SEGS = [
+  [3.95, 20.05, 6.0, 6.75],
+  [6.0, 6.75, 12.2, 4.6],
+  [12.2, 4.6, 19.3, 11.7],
+  [19.3, 11.7, 17.3, 17.75],
+  [17.3, 17.75, 3.95, 20.05],
+  [3.95, 20.05, 9.9, 14.1],
+  [12.2, 4.6, 15.31, 1.5],
+  [15.31, 1.5, 22.5, 8.69],
+  [22.5, 8.69, 19.3, 11.7],
+]
+/** วงกลางของปากกา: กึ่งกลาง (หน่วย 24) · รัศมีถึงกลางเส้น (ใน 1.125 / นอก 2.625 ตาม Figma) */
+export const PEN_RING = { x: 11.625, y: 12.375, r: 1.875 }
+/** ไอคอน </> จากดีไซน์ซิสเทม (Figma 12761:158848) — ดูคำอธิบายใน SwitchKnob */
+export const CODE_SEGS = [
+  [6.72, 9.114, 3.257, 12], // < ท่อนบน
+  [3.257, 12, 6.72, 14.886], // < ท่อนล่าง
+  [17.28, 9.114, 20.743, 12], // > ท่อนบน
+  [20.743, 12, 17.28, 14.886], // > ท่อนล่าง
+  [16.058, 4.134, 7.943, 19.866], // ขีดทแยง
+]
+
+export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, matRef, glyph = 'code', children, ...props }) {
   const knob = useMemo(() => {
     const g = new THREE.CylinderGeometry(kr, kr, kd, 32)
     g.rotateX(Math.PI / 2)
@@ -201,14 +236,8 @@ export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, m
   const bars = useMemo(() => {
     // icon 0 = ไม่มีไอคอน (ภาพ ref ปุ่มเป็นแผ่นม่วงเรียบ ๆ)
     if (icon <= 0) return []
-    /** [x1, y1, x2, y2] ในระบบพิกัดของ SVG: จุดกำเนิดมุมบนซ้าย แกน y ชี้ลง */
-    const SEGS = [
-      [6.72, 9.114, 3.257, 12], // < ท่อนบน
-      [3.257, 12, 6.72, 14.886], // < ท่อนล่าง
-      [17.28, 9.114, 20.743, 12], // > ท่อนบน
-      [20.743, 12, 17.28, 14.886], // > ท่อนล่าง
-      [16.058, 4.134, 7.943, 19.866], // ขีดทแยง
-    ]
+    /** [x1, y1, x2, y2] ในระบบพิกัดของ SVG: จุดกำเนิดมุมบนซ้าย แกน y ชี้ลง · 'pen' = ปากกา (Joe 2026-12-19 "เปลี่ยนเป็น design icon") */
+    const SEGS = glyph === 'pen' ? PEN_SEGS : CODE_SEGS
     const k = iconSize / 24
     const t = 0.75 * k
     return SEGS.map(([x1, y1, x2, y2]) => {
@@ -223,9 +252,18 @@ export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, m
         pos: [((x1 + x2) / 2 - 12) * k, (12 - (y1 + y2) / 2) * k],
       }
     })
-  }, [iconSize])
+  }, [iconSize, icon, glyph])
+  /** วงกลางของปากกา — ทอรัสหนาเท่าเส้นอื่น (ครึ่งความหนา stroke 0.75 หน่วย) */
+  const ring = useMemo(() => {
+    if (icon <= 0 || glyph !== 'pen') return null
+    const k = iconSize / 24
+    return {
+      geo: new THREE.TorusGeometry(PEN_RING.r * k, 0.75 * k, 8, 32),
+      pos: [(PEN_RING.x - 12) * k, (12 - PEN_RING.y) * k],
+    }
+  }, [iconSize, icon, glyph])
 
-  useDisposable([knob, ...bars.map((b) => b.geo)])
+  useDisposable([knob, ...bars.map((b) => b.geo), ...(ring ? [ring.geo] : [])])
   return (
     <group ref={ref} {...props}>
       <mesh geometry={knob}>
@@ -239,6 +277,11 @@ export function SwitchKnob({ ref, kr, kd, icon = 0.95, iconRef, colors = KNOB, m
               <meshBasicMaterial color={ICON} toneMapped={false} />
             </mesh>
           ))}
+          {ring && (
+            <mesh geometry={ring.geo} position={[ring.pos[0], ring.pos[1], 0]}>
+              <meshBasicMaterial color={ICON} toneMapped={false} />
+            </mesh>
+          )}
         </group>
         {children}
       </group>
@@ -285,6 +328,15 @@ export function Switch({
   knobProud = 0.01,
   /** กดแล้วทำอะไร — มีแล้วสวิตช์กดได้ (ชี้แล้วเป็นมือ) · ไม่มี = ของประดับ */
   onPress = null,
+  /** ไอคอนบนปุ่ม: 'code' = </> · 'pen' = ปากกา (design) — ดู SwitchKnob */
+  glyph = 'code',
+  /** สีปุ่ม [หน้า, ผนังข้าง] — ค่าคงที่ระดับโมดูลเท่านั้น (ปุ่มอบสีใหม่เมื่อ reference เปลี่ยน) */
+  knobColors = KNOB,
+  /**
+   * หน้ารองของปุ่มเมื่อปุ่มอยู่ฝั่งซ้าย { glyph, colors } (ค่าคงที่ระดับโมดูล) — มีแล้วปุ่มพลิกหน้าตอนผ่านกลางราง
+   * (Joe 2026-12-20 "idle motion เอาให้มันเล่นสลับ dev -> design วนไป") · ต้องใช้คู่กับ posAt
+   */
+  alt = null,
   ...props
 }) {
   const h = radius * 2
@@ -338,6 +390,7 @@ export function Switch({
   const travel = w / 2 - radius + radius * 0.3
   const knobX = (Math.min(1, Math.max(0, pos)) * 2 - 1) * travel
   const knobRef = useRef()
+  const altRef = useRef()
   const trackRef = useRef()
   /** ดูที่มาของตัวเลขในคอมเมนต์ของ resolution ด้านล่าง (512 หยัก, 2048 แพงเกิน) */
   const glassBuffer = useGlassBuffer(trackRef, LOW_END ? 384 : 1024, glass > 0)
@@ -345,6 +398,16 @@ export function Switch({
     if (!posAt || !knobRef.current) return
     const v = Math.min(1.2, Math.max(-0.2, posAt(clock)))
     knobRef.current.position.x = (v * 2 - 1) * travel
+    if (altRef.current) {
+      /* พลิกหน้าแบบเหรียญ: บีบแกน x ลงจนบางที่กลางราง แล้วอีกหน้าคลี่ออก — ขวา = หน้าหลัก ซ้าย = หน้ารอง */
+      altRef.current.position.x = knobRef.current.position.x
+      const right = v >= 0.5
+      const k = Math.max(0.02, Math.sqrt(Math.min(1, Math.abs(v - 0.5) * 2)))
+      knobRef.current.visible = right
+      altRef.current.visible = !right
+      knobRef.current.scale.x = right ? k : 1
+      altRef.current.scale.x = right ? 1 : k
+    }
   })
 
   /**
@@ -488,7 +551,19 @@ export function Switch({
         </lineSegments>
       )}
       {/* ปุ่มจมอยู่ในเนื้อราง หน้าปุ่มเกือบชิดหน้าราง */}
-      <SwitchKnob ref={knobRef} kr={kr} kd={kd} icon={icon} position={[knobX, 0, depth / 2 - kd / 2 + depth * knobProud]} />
+      <SwitchKnob ref={knobRef} kr={kr} kd={kd} icon={icon} glyph={glyph} colors={knobColors} position={[knobX, 0, depth / 2 - kd / 2 + depth * knobProud]} />
+      {alt && (
+        <SwitchKnob
+          ref={altRef}
+          kr={kr}
+          kd={kd}
+          icon={icon}
+          glyph={alt.glyph}
+          colors={alt.colors}
+          visible={pos < 0.5}
+          position={[knobX, 0, depth / 2 - kd / 2 + depth * knobProud]}
+        />
+      )}
     </group>
   )
 }

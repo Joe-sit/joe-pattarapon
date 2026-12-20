@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { useFrame } from '@react-three/fiber'
 import { makeRandom, useDisposable } from '@/joespresso/scene/utils'
 import { CYL, FOLIAGE_MATS, LUMPS, lumpMaterial, SPHERE } from './foliage'
@@ -95,6 +96,30 @@ const PATH_HALF_NEAR = 2.2
 const PATH_HALF_FAR = 0.55
 const PATH_SEGS = 90
 
+/**
+ * รถของเล่นวิ่งบนทาง (Joe 2026-12-20 "ใน portal ตรงเส้นทาง ทำให้มีรถวิ่ง")
+ *
+ * สองเลนสวนกัน วิ่งตามเส้นกลางทางด้วยความยาวโค้ง (getPointAt — ความเร็วคงที่ทั้งเส้น) เยื้องซ้าย/ขวาตามครึ่งความกว้างทางตรงนั้น
+ * ทางแคบลงเมื่อไกล (PATH_HALF_NEAR → FAR) รถจึงย่อตามความกว้างทาง ไม่ล้นขอบ · ทรงของเล่นมนแบบของอื่นในพอร์ทัล
+ * [เลน (−1 ขาเข้า / +1 ขาออก), จุดเริ่ม u, ความเร็ว (หน่วย/วิ), สี]
+ */
+const CARS = [
+  [1, 0.08, 2.6, '#ff6a1a'],
+  [1, 0.42, 2.3, '#ffffff'],
+  [1, 0.74, 2.5, '#ffd23f'],
+  [-1, 0.25, 2.8, '#2f6be0'],
+  [-1, 0.58, 2.4, '#ff6a1a'],
+  [-1, 0.9, 2.6, '#ffffff'],
+]
+/**
+ * ขนาดรถ: CAR_K ที่หน้าสุด แล้วย่อตามทางแคบลงแค่ครึ่งเดียว (ย่อเต็มตามทาง ช่วงไกลที่เห็นในบานจะเหลือจุดเล็กจนไม่อ่านเป็นรถ)
+ * ช่วงไกลสุดรถกว้างราว 0.37 · เลนเยื้อง 0.42 ของครึ่งทาง — ยังอยู่ในขอบทาง
+ */
+/** ปิดไว้ (Joe 2026-12-20 "เอารถออก") — เปิดคืน = true */
+const SHOW_CARS = false
+const CAR_K = 0.8
+const carScale = (half) => CAR_K * (0.45 + 0.55 * (half / PATH_HALF_NEAR))
+
 /** ตัวอย่างจุดบนเส้นทาง — ใช้ทั้งปั้นถนนและกันไม่ให้ต้นไม้ไปยืนกลางทาง */
 const PATH_SAMPLES = Array.from({ length: PATH_SEGS + 1 }, (_, i) => PATH_CURVE.getPoint(i / PATH_SEGS))
 
@@ -178,6 +203,78 @@ function Terrain() {
  * ขอบทางทั้งสองข้างอ่านความสูงจาก heightAt ที่ตำแหน่งของตัวเอง ทางจึงขึ้นลงตามเนินและ
  * หายไปหลังสันเองเมื่อเนินบัง ยกขึ้นจากผิวนิดเดียวกัน z-fighting
  */
+function RoadCars() {
+  const kit = useMemo(() => {
+    const body = new RoundedBoxGeometry(0.85, 0.36, 1.6, 3, 0.12)
+    body.translate(0, 0.38, 0)
+    const cabin = new RoundedBoxGeometry(0.72, 0.34, 0.86, 3, 0.12)
+    cabin.translate(0, 0.7, -0.1)
+    const glass = new RoundedBoxGeometry(0.74, 0.2, 0.7, 2, 0.06)
+    glass.translate(0, 0.72, -0.1)
+    const wheel = new THREE.CylinderGeometry(0.17, 0.17, 0.14, 16).rotateZ(Math.PI / 2)
+    const mats = {
+      glass: new THREE.MeshStandardMaterial({ color: '#29324a', roughness: 0.25, metalness: 0.1 }),
+      tire: new THREE.MeshStandardMaterial({ color: '#25262b', roughness: 0.7 }),
+      paint: Object.fromEntries(CARS.map(([, , , c]) => [c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.45 })])),
+    }
+    return { body, cabin, glass, wheel, mats }
+  }, [])
+  useDisposable(
+    useMemo(
+      () => [kit.body, kit.cabin, kit.glass, kit.wheel, kit.mats.glass, kit.mats.tire, ...Object.values(kit.mats.paint)],
+      [kit],
+    ),
+  )
+
+  const refs = useRef([])
+  const state = useRef(CARS.map(([, u0]) => u0))
+  const len = useMemo(() => PATH_CURVE.getLength(), [])
+  const P = useMemo(() => new THREE.Vector3(), [])
+  const T = useMemo(() => new THREE.Vector3(), [])
+  useFrame((_, rawDt) => {
+    const dt = Math.min(rawDt, 0.1)
+    CARS.forEach(([lane, , speed], i) => {
+      const g = refs.current[i]
+      if (!g) return
+      /* ขาออก (lane +1) วิ่งจากหน้าเข้าหาขอบฟ้า · ขาเข้าวิ่งกลับ · วนรอบเมื่อสุดทาง */
+      let u = state.current[i] + (lane * speed * dt) / len
+      u -= Math.floor(u)
+      state.current[i] = u
+      PATH_CURVE.getPointAt(u, P)
+      PATH_CURVE.getTangentAt(u, T)
+      const half = PATH_HALF_NEAR + (PATH_HALF_FAR - PATH_HALF_NEAR) * u
+      const nl = Math.hypot(T.x, T.z) || 1
+      const off = -lane * half * 0.42
+      const x = P.x + (-T.z / nl) * off
+      const z = P.z + (T.x / nl) * off
+      const k = carScale(half)
+      g.position.set(x, heightAt(x, z) + 0.06, z)
+      g.rotation.y = Math.atan2(T.x * lane, T.z * lane)
+      g.scale.setScalar(k)
+    })
+  })
+
+  return (
+    <group>
+      {CARS.map(([, , , color], i) => (
+        <group key={i} ref={(o) => (refs.current[i] = o)}>
+          <mesh geometry={kit.body} material={kit.mats.paint[color]} />
+          <mesh geometry={kit.cabin} material={kit.mats.paint[color]} />
+          <mesh geometry={kit.glass} material={kit.mats.glass} />
+          {[
+            [-0.43, 0.17, 0.5],
+            [0.43, 0.17, 0.5],
+            [-0.43, 0.17, -0.5],
+            [0.43, 0.17, -0.5],
+          ].map((p, j) => (
+            <mesh key={j} geometry={kit.wheel} material={kit.mats.tire} position={p} />
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function Path() {
   const geo = useMemo(() => {
     const g = new THREE.BufferGeometry()
@@ -620,6 +717,7 @@ export function Landscape({
 
       <Terrain />
       <Path />
+      {SHOW_CARS && <RoadCars />}
 
       {TURBINES.map(([x, z, h, k, phase], i) => (
         <Turbine key={i} x={x} z={z} h={h} speed={spin * k} phase={phase} yaw={0.15 * (i % 3) - 0.15} />

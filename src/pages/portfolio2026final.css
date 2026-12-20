@@ -1,4 +1,23 @@
 /*
+ * Mulish (Google Fonts · OFL · public/fonts/mulish/OFL.txt) — ตัวเนื้อความ (--v3-body) ตั้งแต่ Joe 2026-12-20
+ * "Mulish for the body only" (ฟอนต์เนื้อความของเว็บอ้างอิง 5-million-devs ของ Netlify) · หัวเรื่องยังเป็น Open Runde
+ * ไฟล์ variable ชุดละติน น้ำหนัก 200–1000 ไฟล์เดียว · โฮสต์เองแบบ Open Runde ไม่ดึงจาก CDN
+ */
+@font-face {
+  font-family: 'Mulish';
+  src: url('/fonts/mulish/Mulish-Variable-latin.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Mulish';
+  src: url('/fonts/mulish/Mulish-Italic-Variable-latin.woff2') format('woff2');
+  font-weight: 200 1000;
+  font-style: italic;
+  font-display: swap;
+}
+/*
  * Open Runde (github.com/lauridskern/open-runde — Inter ขอบมน, OFL · public/fonts/open-runde/OFL.txt)
  * ฟอนต์หลักของหน้า — สี่น้ำหนักจริง 400/500/600/700 (เกินกว่านั้นเบราว์เซอร์ใช้ 700)
  */
@@ -79,7 +98,7 @@
      ทั้งหัวเรื่องและเนื้อความเป็น Open Runde (400–700) — เดิม Momo Trust Display/Sans
      (หัวเรื่อง 3D ของจอแรกยังเป็น typeface JSON ของ Momo — ดู sections/hero/Headline3D) */
   --v3-display: 'Open Runde', 'Mona Sans', system-ui, sans-serif;
-  --v3-body: 'Open Runde', 'Mona Sans', system-ui, sans-serif;
+  --v3-body: 'Mulish', 'Open Runde', system-ui, sans-serif;
 
   background: var(--v3-shell);
   transition: background-color 0.7s ease;
@@ -514,7 +533,8 @@
 .v3-nav-main {
   position: relative;
   display: grid;
-  /* โลโก้ซ้ายสุด · กลางว่าง · ขวา = ปุ่มเมนู + Resume (Joe 2026-12-17) */
+  /* โลโก้ซ้ายสุด · กลางว่าง · ขวา = Work/About + Resume (Joe 2026-12-17 · Work/About + ถอดปุ่มเมนู 2026-12-19)
+     ลองย้าย Work/About ไปกลางแถบแล้ว Joe ให้ย้อนกลับมาชิดขวา (2026-12-20) */
   grid-template-columns: 1fr auto auto;
   column-gap: 12px;
   align-items: center;
@@ -585,9 +605,17 @@
   grid-area: right;
   margin-right: auto;
 }
+/* Work / About ข้างปุ่ม Resume — ห่างกันเท่าช่องไฟลิงก์กลางแถบเดิม ห่าง Resume มากกว่าระยะระหว่างปุ่มนิดหนึ่ง */
+.v3-nav-pages {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  margin-right: 20px;
+}
 .v3-nav-link {
   color: var(--nav-text);
-  font-size: 12px;
+  /* Joe 2026-12-20 "ปุ่ม work about ใหญ่กว่านี้" — เดิม 12px */
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0.01em;
   text-transform: uppercase;
@@ -686,48 +714,6 @@
   pointer-events: none;
   transition-delay: 0s;
   transition-duration: 0.2s;
-}
-
-/* ปุ่มเมนู: สี่เหลี่ยมมน 48px ขอบบางจาง ขีดสองเส้น — ชี้แล้วสองขีดเข้าหากัน ขอบเข้มขึ้น */
-.v3-nav-ham {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: 48px;
-  height: 48px;
-  border-radius: 33.33%;
-  color: var(--nav-text);
-  cursor: pointer;
-}
-.v3-nav-ham::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border: 1px solid currentColor;
-  border-radius: inherit;
-  opacity: 0.2;
-  transition: opacity 0.25s var(--nav-ease);
-}
-.v3-nav-ham > span {
-  width: 10px;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-  transition: translate 0.25s var(--nav-ease);
-}
-.v3-nav-ham:hover::after {
-  opacity: 0.7;
-}
-.v3-nav-ham:hover > span:first-child {
-  translate: 0 2px;
-  transition-duration: 0.5s;
-}
-.v3-nav-ham:hover > span:nth-child(2) {
-  translate: 0 -2px;
-  transition-duration: 0.5s;
 }
 
 /* Resume: ปุ่มเข้มมน 16px — ชี้แล้วลูกศรขวาวิ่งออก ลูกศรใหม่เลื่อนเข้ามาทางซ้าย ตัวหนังสือขยับตาม */
@@ -1135,4 +1121,269 @@ html.player-cursor [contenteditable='true'] {
 .player-cursor-root[data-about='1'] .pc-chip {
   opacity: 1;
   transform: none;
+}
+
+/*
+ * หน้าผลงาน (WorksView · Joe 2026-12-20 "กดหน้าจอ phone device แล้วให้มันไปหน้าผลงาน … phone device shape morph to card")
+ * พื้นหลังคือฉาก hero เดิม (Joe "BG หลังยังควรเป็น hero เดิม · ทุกอย่างต้อง continue seamless") — แผงโปร่ง มีแค่กองการ์ด หัวข้อ ปุ่มกลับ
+ * data-phase: closed → opening (การ์ดแปลงร่างไหลจากจอมือถือ) → open (กองการ์ดกาง) → closing (กองหุบ แล้วการ์ดหดกลับเป็นจอมือถือ)
+ * กรอบแผงเท่ากรอบฉาก (เว้นขอบ --v3-frame-gap · ยาวเลยขอบล่าง --v3-frame-over)
+ */
+.v3-works {
+  position: fixed;
+  top: var(--v3-frame-gap);
+  right: var(--v3-frame-gap);
+  bottom: calc(-1 * var(--v3-frame-over));
+  left: var(--v3-frame-gap);
+  z-index: 20;
+  overflow: hidden;
+  border-radius: clamp(30px, 3.4vw, 56px);
+  visibility: hidden;
+}
+.v3-works:not([data-phase='closed']) {
+  visibility: visible;
+}
+/* เวที = ส่วนที่อยู่ในจอ (แผงยาวเลยขอบล่าง) */
+.v3-works-stage {
+  position: relative;
+  height: calc(100svh - var(--v3-frame-gap));
+}
+/*
+ * กองการ์ด: ใบหน้าอยู่กลางจอ ใบอื่นเล็กลงโผล่บน/ล่างจากหลังใบหน้า (ภาพอ้างอิงการ์ดซ้อนแนวตั้ง)
+ * ขนาด = สูตรเดียวกับ frontRect ใน WorksView (การ์ดแปลงร่างจบตรงใบหน้าพอดี) · data-k = ห่างจากใบหน้ากี่ใบ
+ */
+.v3-wcard {
+  --ty: 0%;
+  --s: 0.8;
+  --o: 0;
+  position: absolute;
+  left: 50%;
+  top: calc(50svh - var(--v3-frame-gap));
+  z-index: var(--z);
+  width: min(44vw, 620px);
+  aspect-ratio: 1.78;
+  border-radius: 24px;
+  /* ไล่สีทิศเดียวกับผิวจอมือถือ (canvas ไล่จากขวาบนลงซ้ายล่าง — newhero/WorkPhone grayLayers) */
+  background: linear-gradient(to bottom left, #f6f7fa 0%, #e8eaf0 100%);
+  box-shadow:
+    0 30px 60px rgb(10 24 70 / 0.22),
+    inset 0 0 0 1px rgb(255 255 255 / 0.8);
+  opacity: var(--o);
+  translate: -50% calc(-50% + var(--ty));
+  scale: var(--s);
+  transition:
+    translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.35s ease;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='0'],
+.v3-works[data-phase='closing'] .v3-wcard[data-front='1'] {
+  --ty: 0%;
+  --s: 1;
+  --o: 1;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='1'] {
+  --ty: 62%;
+  --s: 0.84;
+  --o: 1;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='-1'] {
+  --ty: -62%;
+  --s: 0.84;
+  --o: 1;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='2'] {
+  --ty: 106%;
+  --s: 0.7;
+  --o: 1;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='-2'] {
+  --ty: -106%;
+  --s: 0.7;
+  --o: 1;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='3'] {
+  --ty: 130%;
+  --s: 0.6;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-k='-3'] {
+  --ty: -130%;
+  --s: 0.6;
+}
+/* ใบหน้าสลับกับการ์ดแปลงร่างแบบไม่มีรอย: โผล่/หายทันที · ช่วงที่การ์ดแปลงร่างอยู่ ใบหน้าซ่อน */
+.v3-wcard[data-front='1'] {
+  transition:
+    translate 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    scale 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0s;
+}
+.v3-works[data-morph='1'] .v3-wcard[data-front='1'] {
+  opacity: 0;
+}
+.v3-wstack[data-in='1'] .v3-wcard[data-front='0'] {
+  cursor: pointer;
+}
+/* เนื้อการ์ด (placeholder เทา): จางขึ้นหลังกาง · จางออกก่อนแปลงร่างกลับ (การ์ดแปลงร่างไม่มีเนื้อ) */
+.v3-wcard-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  gap: 6%;
+  padding: 6%;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.v3-wstack[data-in='1'] .v3-wcard-body {
+  opacity: 1;
+  transition-delay: 0.05s;
+}
+.v3-wcard-text {
+  display: flex;
+  flex: 1 1 52%;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+}
+.v3-wcard-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.v3-ph-dot {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #d3d8e4;
+}
+.v3-ph-bar {
+  display: block;
+  height: 10px;
+  border-radius: 6px;
+  background: #d3d8e4;
+}
+.v3-wcard-img {
+  display: grid;
+  flex: 0 0 40%;
+  place-items: center;
+  border-radius: 16px;
+  background: linear-gradient(150deg, #e2e6ee 0%, #ced4e0 100%);
+}
+.v3-wcard-img svg {
+  width: 28%;
+  fill: none;
+  stroke: #9aa3b8;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.8;
+}
+/*
+ * การ์ดแปลงร่าง: ทรง/สีเดียวกับจอมือถือตอนจบท่าบิน → การ์ดใบหน้า · ไหลด้วย left/top/width/height/rotate/รัศมีมุม/เงา
+ * data-phone="1" = หน้าตาจอมือถือ: ขอบแก้วขาวโปร่งรอบนอก (--rim) + dynamic island · ไม่มีเงา (เครื่องในฉากไม่มีเงา)
+ * data-phone="0" = การ์ด: ไม่มีขอบแก้ว island จาง เงาเท่าการ์ดในกอง
+ */
+.v3-wmorph {
+  position: fixed;
+  z-index: 25;
+  background: linear-gradient(to bottom left, #f6f7fa 0%, #e8eaf0 100%);
+  box-shadow:
+    0 0 0 var(--rim, 0px) rgb(255 255 255 / 0.55),
+    0 30px 60px rgb(10 24 70 / 0.22),
+    inset 0 0 0 1px rgb(255 255 255 / 0.8);
+  pointer-events: none;
+}
+.v3-wmorph[data-phone='1'] {
+  box-shadow:
+    0 0 0 var(--rim, 0px) rgb(255 255 255 / 0.55),
+    0 30px 60px rgb(10 24 70 / 0),
+    inset 0 0 0 1px rgb(255 255 255 / 0.8);
+}
+.v3-wmorph-island {
+  position: absolute;
+  top: 2.9%;
+  left: 35%;
+  width: 30%;
+  height: 3.2%;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.75);
+  box-shadow: 0 1px 2px rgb(22 30 60 / 0.12);
+  opacity: 0;
+}
+.v3-wmorph[data-phone='1'] .v3-wmorph-island {
+  opacity: 1;
+}
+.v3-wmorph.is-anim {
+  transition:
+    left 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    top 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    width 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    height 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    rotate 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    border-radius 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    box-shadow 0.78s cubic-bezier(0.65, 0, 0.25, 1);
+}
+.v3-wmorph.is-anim .v3-wmorph-island {
+  transition: opacity 0.3s ease;
+}
+/* หัวข้อ/ปุ่มกลับโผล่หลังกองกาง · หายก่อนกองหุบ */
+.v3-works-title,
+.v3-works-back {
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.v3-works[data-phase='open'] .v3-works-title,
+.v3-works[data-phase='open'] .v3-works-back {
+  opacity: 1;
+}
+.v3-works-title {
+  position: absolute;
+  /* เหนือกองการ์ด (การ์ด z ≤ 10) — ใบที่โผล่ล่างสุดล้นลงมาถึงแถวนี้ */
+  z-index: 20;
+  left: clamp(20px, 2.6vw, 48px);
+  bottom: clamp(56px, 9svh, 96px);
+  margin: 0;
+  /* บนฉาก hero (ฟ้าน้ำเงิน) — ตัวขาว */
+  color: #fff;
+  text-shadow: 0 2px 18px rgb(10 24 70 / 0.25);
+  font-family: var(--v3-display);
+  font-size: clamp(40px, 4.6vw, 84px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+/* ปุ่มกลับ: แคปซูลกลางล่าง */
+.v3-works-back {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: clamp(20px, 3.4svh, 36px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px 10px 14px;
+  translate: -50% 0;
+  border: 1px solid rgb(21 25 42 / 0.08);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.75);
+  box-shadow: 0 8px 24px rgb(22 30 60 / 0.1);
+  color: #15192a;
+  font-family: var(--v3-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+.v3-works-back:hover {
+  background: #fff;
+}
+.v3-works-back svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

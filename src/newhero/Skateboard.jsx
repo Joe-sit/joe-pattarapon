@@ -18,11 +18,18 @@ import { useDisposable } from '@/joespresso/scene/utils'
  * ปั้นในกล่องหน่วยเดียว: ยาว 1 ตามแกน x, กว้างราว 0.3 ตามแกน z, **ล้อแตะ y = 0 พอดี**
  */
 
-const DECK = '#2f4f4a'
-const TRUCK = '#c6cbd1'
-/** สีลายล้อ — น้ำเงินกับขาวนวล หยิบจากจานสีที่ฉากใช้อยู่ ไม่ได้คิดขึ้นใหม่ */
-const WHEEL_BASE = '#4f7df9'
-const WHEEL_BLOB = '#f2f4ef'
+/**
+ * สีชุดใหม่ตามภาพอ้างอิงที่ Joe ส่ง (2026-12-19 "เอาสีนี้และ material ไม้"):
+ * แผ่นไม้เมเปิลสีอ่อนมีลายเสี้ยน · ทรัคโลหะเงาอมม่วงน้ำเงิน · ล้อขาว ลูกปืนน้ำเงิน
+ * ลายไม้วาดเองในโค้ด (woodTexture) ไม่ได้ใช้รูปจากภาพอ้างอิง
+ */
+const WOOD = { base: '#e2c8a2', light: '#ecd8b8', grain: [158, 112, 68] }
+const TRUCK = '#8f97e3'
+/** สีลายล้อ — ขาวสองเฉดใกล้กัน ได้ผิวยูรีเทนด้าน ๆ ไม่ใช่ขาวแบนทั้งลูก (เดิมน้ำเงิน/ขาวนวล) */
+const WHEEL_BASE = '#f1f2f6'
+const WHEEL_BLOB = '#e2e5ee'
+/** ลูกปืนกลางหน้าล้อ — วงน้ำเงินอมม่วง + แกนกลางเข้ม (สัดส่วนของรัศมีล้อ) */
+const BEARING = { ring: '#5c66d6', ringR: 0.42, core: '#262b66', coreR: 0.17 }
 
 /** สุ่มแบบมีเมล็ด (mulberry32) — ลายต้องเหมือนกันทุกครั้ง ไม่เปลี่ยนทุกรีเฟรช */
 function rng(seed) {
@@ -144,11 +151,72 @@ function wheelFaceTexture(skin = WHEEL_SKIN) {
   const f1 = noiseField(4242 + skin.seed * 977, cells, cells)
   const f2 = noiseField(9091 + skin.seed * 977, cells * 2, cells * 2)
   paintBlobs(ctx, S, S, skin.level, (u, v) => f1(u, v) * 0.78 + f2(u, v) * 0.22)
+  /* ลูกปืน: ฝาทรงกระบอกคือวงกลมกลางสี่เหลี่ยมหน่วย รัศมี 0.5 → พิกเซล S/2 */
+  for (const [color, r] of [[BEARING.ring, BEARING.ringR], [BEARING.core, BEARING.coreR]]) {
+    ctx.beginPath()
+    ctx.arc(S / 2, S / 2, (S / 2) * r, 0, Math.PI * 2)
+    ctx.fillStyle = color
+    ctx.fill()
+  }
   cv.dataset.cells = `${cells}x${cells}`
 
   const tex = new THREE.CanvasTexture(cv)
   tex.colorSpace = THREE.SRGBColorSpace
   tex.anisotropy = 4
+  return tex
+}
+
+/**
+ * ลายไม้ของแผ่น — เสี้ยนวิ่งตามความยาวบอร์ด (u = ความยาว, v = ความกว้าง ดู uv ใน deckGeometry)
+ *
+ * เส้นเสี้ยนแต่ละเส้นเป็นคลื่นสองความถี่ซ้อนกัน ความเข้ม/ความหนาสุ่ม → อ่านเป็นไม้จริง ไม่ใช่ลายเส้นขนาน
+ * มีแถบสว่างกว้าง ๆ รองข้างใต้ (เนื้อไม้แต่ละชั้นสีไม่เท่ากัน) · สุ่มแบบมีเมล็ด ลายเดิมทุกครั้ง
+ */
+function woodTexture(seed = 3) {
+  const W = 1024
+  const H = 256
+  const cv = document.createElement('canvas')
+  cv.width = W
+  cv.height = H
+  const ctx = cv.getContext('2d')
+  const r = rng(seed)
+  ctx.fillStyle = WOOD.base
+  ctx.fillRect(0, 0, W, H)
+  /* แถบเนื้อไม้กว้าง ๆ สลับสว่าง */
+  for (let k = 0; k < 9; k += 1) {
+    const y = r() * H
+    const g = ctx.createLinearGradient(0, y - 30, 0, y + 30)
+    g.addColorStop(0, 'rgba(236,216,184,0)')
+    g.addColorStop(0.5, WOOD.light)
+    g.addColorStop(1, 'rgba(236,216,184,0)')
+    ctx.globalAlpha = 0.35 + r() * 0.35
+    ctx.fillStyle = g
+    ctx.fillRect(0, y - 30, W, 60)
+  }
+  ctx.globalAlpha = 1
+  /* เสี้ยน */
+  const [gr, gg, gb] = WOOD.grain
+  for (let k = 0; k < 90; k += 1) {
+    const y0 = r() * H
+    const a1 = 2 + r() * 7
+    const f1 = (0.6 + r() * 1.6) * ((Math.PI * 2) / W)
+    const p1 = r() * Math.PI * 2
+    const a2 = 0.5 + r() * 2
+    const f2 = (4 + r() * 8) * ((Math.PI * 2) / W)
+    const p2 = r() * Math.PI * 2
+    ctx.beginPath()
+    for (let x = 0; x <= W; x += 8) {
+      const y = y0 + a1 * Math.sin(x * f1 + p1) + a2 * Math.sin(x * f2 + p2)
+      if (x === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    }
+    ctx.strokeStyle = `rgba(${gr},${gg},${gb},${(0.08 + r() * 0.22).toFixed(3)})`
+    ctx.lineWidth = 0.6 + r() * 1.8
+    ctx.stroke()
+  }
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 8
   return tex
 }
 
@@ -220,6 +288,7 @@ function deckGeometry(
   nz = 26,
 ) {
   const pos = []
+  const uv = []
   const idx = []
   const th = deckThick / 2
   const r = deckWide / 2
@@ -240,6 +309,8 @@ function deckGeometry(
         const t = Math.sqrt(Math.max(0, 1 - (1 - k) ** 2))
         const dip = concave * deckWide * (1 - (Math.abs(z) / Math.max(1e-6, hw)) ** 2)
         pos.push(x, lift + sign * th * t - dip, z)
+        // u ตามความยาว (เสี้ยนไม้วิ่งตามแนวนี้) · v ตามความกว้าง — ผิวบนกับล่างใช้ชุดเดียวกัน
+        uv.push(i / nx, j / nz)
       }
     }
     for (let i = 0; i < nx; i += 1) {
@@ -263,6 +334,7 @@ function deckGeometry(
 
   const g = new THREE.BufferGeometry()
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
   g.setIndex(idx)
   g.computeVertexNormals()
   void rows
@@ -400,6 +472,8 @@ export function Skateboard({ spec = BOARD_SPEC, spin = 0, skin = null, dbg = 0, 
    */
   useEffect(() => () => face.dispose(), [face])
   useEffect(() => () => tread.dispose(), [tread])
+  const wood = useMemo(() => woodTexture(), [])
+  useEffect(() => () => wood.dispose(), [wood])
   useDisposable([deck])
   useWheelDebug(dbg, { tread, face, spin, wheels, sk })
 
@@ -407,7 +481,8 @@ export function Skateboard({ spec = BOARD_SPEC, spin = 0, skin = null, dbg = 0, 
     <group {...props}>
       <group position={[0, deckY, 0]}>
         <mesh geometry={deck} castShadow receiveShadow>
-          <meshStandardMaterial color={DECK} roughness={0.7} />
+          {/* ไม้เคลือบด้าน: ไม่มีโลหะ หยาบปานกลาง ได้ไฮไลต์นุ่ม ๆ แบบไม้ขัดในภาพอ้างอิง */}
+          <meshStandardMaterial map={wood} roughness={0.62} />
         </mesh>
       </group>
 
@@ -423,7 +498,7 @@ export function Skateboard({ spec = BOARD_SPEC, spin = 0, skin = null, dbg = 0, 
           {/* ฐานทรัคแนบใต้ท้องแผ่นพอดี — ยกสูงกว่านี้จะโผล่ทะลุหน้าแผ่นขึ้นมา */}
           <mesh position={[0, deckY - deckThick / 2 - 0.014, 0]} castShadow>
             <boxGeometry args={[0.09, 0.022, deckWide * 0.53]} />
-            <meshStandardMaterial color={TRUCK} roughness={0.35} metalness={0.5} />
+            <meshStandardMaterial color={TRUCK} roughness={0.26} metalness={0.8} />
           </mesh>
           {/* คอทรัค: เอียงเข้าหากลางบอร์ดเหมือนของจริง ไม่ใช่แท่งตั้งฉาก */}
           <mesh
@@ -432,12 +507,12 @@ export function Skateboard({ spec = BOARD_SPEC, spin = 0, skin = null, dbg = 0, 
             castShadow
           >
             <boxGeometry args={[0.05, Math.max(0.02, deckY - wheelR - 0.03), deckWide * 0.33]} />
-            <meshStandardMaterial color={TRUCK} roughness={0.35} metalness={0.5} />
+            <meshStandardMaterial color={TRUCK} roughness={0.26} metalness={0.8} />
           </mesh>
           {/* เพลา: แท่งบางพาดขวางตัวบอร์ด ยาวพ้นล้อทั้งสองข้าง */}
           <mesh position={[0, wheelR, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
             <cylinderGeometry args={[0.009, 0.009, deckWide, 12]} />
-            <meshStandardMaterial color={TRUCK} roughness={0.3} metalness={0.6} />
+            <meshStandardMaterial color={TRUCK} roughness={0.22} metalness={0.85} />
           </mesh>
           {/* ล้อสี่ตัว: แกนหมุนอยู่ตามแนวขวางบอร์ด (แกน z) จึงต้องพลิกทรงกระบอก 90° */}
           {[-1, 1].map((w, wi) => (

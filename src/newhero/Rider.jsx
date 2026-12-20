@@ -34,6 +34,8 @@ export function Rider({
   print = null,
   /** ลมที่พัดเสื้อ — ส่งต่อให้ Mascot ตรง ๆ */
   wind = null,
+  /** ป้ายห้อยคอพนักงาน — ส่งต่อให้ Mascot (ดู newhero/Lanyard) */
+  lanyard = false,
   /** แขนจากโมเดล lumberjack — ดู lumberArms.js */
   lumberArms = null,
   /** ข้อต่อแขนไร้รอยต่อ — ดู seamArms ใน Mascot */
@@ -248,6 +250,7 @@ export function Rider({
               shoe={shoe}
               print={print}
               wind={wind}
+              lanyard={lanyard}
               lumberArms={lumberArms}
               seamArms={seamArms}
               isolated
