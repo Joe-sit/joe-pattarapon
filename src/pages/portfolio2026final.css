@@ -235,6 +235,18 @@
 .v3-in {
   opacity: 0;
 }
+/*
+ * อุ่นตัววาดของ GPU ให้ไอคอนโซเชียลมุมล่าง (ชั้น mix-blend สองชั้น) — ครั้งแรกที่เบราว์เซอร์รวมชั้นแบบนี้มันคอมไพล์ค้างทั้งจอ ~50ms
+ * เดิมตกตอนไอคอนเริ่มจางขึ้น = กลางท่าถอยกล้องของอินโทร กล้องก้าวทีเดียวสามก้าว ขอบบานพุ่ง ~10px
+ * (Joe 2026-12-21 "ความไม่เนียนตรงขอบด้านซ้าย อยู่ ๆ มันขยายลึก")
+ * ด่านโหลดวาดทุกชั้นใต้ผ้าคลุมทึบ 99.8% ไว้สองสามเฟรมอยู่แล้ว (meltWarm ใน Final2026Gate) แต่ข้ามของที่ทึบ 0 พอดี
+ * จึงให้ทึบนิดเดียวแทนศูนย์ก่อนเปิดฉาก ด้วยเลเยอร์แบบเดียวกับตอนเล่นท่าโผล่จริง (จางมากและอยู่ใต้ผ้าคลุม ไม่มีใครเห็น)
+ */
+.v3:not(.v3-entered) .v3-hero-social {
+  opacity: 0.02;
+  transform: translate3d(0, 7.3px, 0);
+  will-change: transform, opacity;
+}
 
 .v3-entered .v3-in {
   /* quint.out: ท้ายทางช้าลงยาว ๆ ตาจึงอ่านว่าของเข้าที่เอง ไม่ใช่ถูกหยุด */
@@ -853,6 +865,26 @@
   animation: v3-nav-enter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   animation-delay: calc((var(--d, 1) - 1) * 50ms);
 }
+/*
+ * อุ่นตัววาดของ GPU ให้เมนูแถบบนใต้ผ้าคลุมของด่านโหลด — Work/About มีชั้นพลิก 3D (NavFlip) + เบลอตอนโผล่
+ * ครั้งแรกที่วาดมันคอมไพล์หลายตัวติดกัน ค้างทั้งจอรวม ~0.6 วิ ท้ายอินโทร (วัด 2026-12-21 — ซ่อนสองปุ่มนี้แล้วหายหมด)
+ * ระหว่างรอโหลดจึงเล่นท่าเดียวกันวนไว้ที่ทึบ 2% (ผ้าคลุมบังอยู่ ไม่มีใครเห็น) · เปิดฉากแล้ว (.v3-entered) กลับไปทึบ 0 รอคิวตามเดิม
+ */
+.v3:not(.v3-entered) .v3-nav .v3-nav-enter {
+  animation: v3-nav-warm 0.5s cubic-bezier(0.22, 1, 0.36, 1) infinite alternate;
+}
+@keyframes v3-nav-warm {
+  from {
+    opacity: 0.02;
+    transform: translate3d(0, -10px, 0);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 0.02;
+    transform: none;
+    filter: blur(0);
+  }
+}
 @keyframes v3-nav-enter {
   from {
     opacity: 0;
@@ -1124,9 +1156,9 @@ html.player-cursor [contenteditable='true'] {
 }
 
 /*
- * หน้าผลงาน (WorksView · Joe 2026-12-20 "กดหน้าจอ phone device แล้วให้มันไปหน้าผลงาน … phone device shape morph to card")
+ * หน้าผลงาน (WorksView · Joe 2026-12-20 "กดแล้วให้มันไปหน้าผลงาน … shape morph to card" · 2026-12-21 มือถือ → โพลารอยด์)
  * พื้นหลังคือฉาก hero เดิม (Joe "BG หลังยังควรเป็น hero เดิม · ทุกอย่างต้อง continue seamless") — แผงโปร่ง มีแค่กองการ์ด หัวข้อ ปุ่มกลับ
- * data-phase: closed → opening (การ์ดแปลงร่างไหลจากจอมือถือ) → open (กองการ์ดกาง) → closing (กองหุบ แล้วการ์ดหดกลับเป็นจอมือถือ)
+ * data-phase: closed → opening (การ์ดแปลงร่างไหลจากโพลารอยด์) → open (กองการ์ดกาง) → closing (กองหุบ แล้วการ์ดหดกลับเป็นโพลารอยด์)
  * กรอบแผงเท่ากรอบฉาก (เว้นขอบ --v3-frame-gap · ยาวเลยขอบล่าง --v3-frame-over)
  */
 .v3-works {
@@ -1163,7 +1195,7 @@ html.player-cursor [contenteditable='true'] {
   width: min(44vw, 620px);
   aspect-ratio: 1.78;
   border-radius: 24px;
-  /* ไล่สีทิศเดียวกับผิวจอมือถือ (canvas ไล่จากขวาบนลงซ้ายล่าง — newhero/WorkPhone grayLayers) */
+  /* ไล่สีชุดเดียวกับกระดาษโพลารอยด์ (PAPER ใน newhero/printShape) */
   background: linear-gradient(to bottom left, #f6f7fa 0%, #e8eaf0 100%);
   box-shadow:
     0 30px 60px rgb(10 24 70 / 0.22),
@@ -1223,19 +1255,13 @@ html.player-cursor [contenteditable='true'] {
 .v3-wstack[data-in='1'] .v3-wcard[data-front='0'] {
   cursor: pointer;
 }
-/* เนื้อการ์ด (placeholder เทา): จางขึ้นหลังกาง · จางออกก่อนแปลงร่างกลับ (การ์ดแปลงร่างไม่มีเนื้อ) */
+/* เนื้อการ์ด (placeholder เทา): รูปอยู่ตลอด (การ์ดแปลงร่างส่งรูปมาลงช่องนี้พอดี) · ตัวหนังสือจางขึ้นหลังกาง จางออกก่อนแปลงร่างกลับ */
 .v3-wcard-body {
   position: absolute;
   inset: 0;
   display: flex;
   gap: 6%;
   padding: 6%;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.v3-wstack[data-in='1'] .v3-wcard-body {
-  opacity: 1;
-  transition-delay: 0.05s;
 }
 .v3-wcard-text {
   display: flex;
@@ -1243,6 +1269,12 @@ html.player-cursor [contenteditable='true'] {
   flex-direction: column;
   justify-content: center;
   gap: 12px;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.v3-wstack[data-in='1'] .v3-wcard-text {
+  opacity: 1;
+  transition-delay: 0.05s;
 }
 .v3-wcard-head {
   display: flex;
@@ -1263,14 +1295,19 @@ html.player-cursor [contenteditable='true'] {
   border-radius: 6px;
   background: #d3d8e4;
 }
-.v3-wcard-img {
+.v3-wcard-img,
+.v3-wmorph-photo {
   display: grid;
-  flex: 0 0 40%;
   place-items: center;
-  border-radius: 16px;
+  /* GRAY ใน newhero/printShape */
   background: linear-gradient(150deg, #e2e6ee 0%, #ced4e0 100%);
 }
-.v3-wcard-img svg {
+.v3-wcard-img {
+  flex: 0 0 40%;
+  border-radius: 16px;
+}
+.v3-wcard-img svg,
+.v3-wmorph-photo svg {
   width: 28%;
   fill: none;
   stroke: #9aa3b8;
@@ -1280,39 +1317,41 @@ html.player-cursor [contenteditable='true'] {
   opacity: 0.8;
 }
 /*
- * การ์ดแปลงร่าง: ทรง/สีเดียวกับจอมือถือตอนจบท่าบิน → การ์ดใบหน้า · ไหลด้วย left/top/width/height/rotate/รัศมีมุม/เงา
- * data-phone="1" = หน้าตาจอมือถือ: ขอบแก้วขาวโปร่งรอบนอก (--rim) + dynamic island · ไม่มีเงา (เครื่องในฉากไม่มีเงา)
- * data-phone="0" = การ์ด: ไม่มีขอบแก้ว island จาง เงาเท่าการ์ดในกอง
+ * การ์ดแปลงร่าง: ทรง/สีเดียวกับโพลารอยด์ตอนจบท่าบิน → การ์ดใบหน้า · ไหลด้วย left/top/width/height/rotate/รัศมีมุม/เงา
+ * data-print="1" = โพลารอยด์: ไม่มีเงา ไม่มีเส้นขอบ (แผ่นในฉากไม่มี) · "0" = การ์ด: เงา/ขอบเท่าการ์ดในกอง
+ * .v3-wmorph-photo = รูป — ไหลจากช่องรูปโพลารอยด์ไปลงช่องรูปของการ์ด (ตำแหน่งจาก WorksView)
  */
 .v3-wmorph {
   position: fixed;
   z-index: 25;
   background: linear-gradient(to bottom left, #f6f7fa 0%, #e8eaf0 100%);
   box-shadow:
-    0 0 0 var(--rim, 0px) rgb(255 255 255 / 0.55),
     0 30px 60px rgb(10 24 70 / 0.22),
     inset 0 0 0 1px rgb(255 255 255 / 0.8);
   pointer-events: none;
 }
-.v3-wmorph[data-phone='1'] {
+.v3-wmorph[data-print='1'] {
   box-shadow:
-    0 0 0 var(--rim, 0px) rgb(255 255 255 / 0.55),
     0 30px 60px rgb(10 24 70 / 0),
-    inset 0 0 0 1px rgb(255 255 255 / 0.8);
+    inset 0 0 0 1px rgb(255 255 255 / 0);
 }
-.v3-wmorph-island {
+.v3-wmorph-photo {
   position: absolute;
-  top: 2.9%;
-  left: 35%;
-  width: 30%;
-  height: 3.2%;
-  border-radius: 999px;
-  background: rgb(255 255 255 / 0.75);
-  box-shadow: 0 1px 2px rgb(22 30 60 / 0.12);
-  opacity: 0;
 }
-.v3-wmorph[data-phone='1'] .v3-wmorph-island {
+/* โหมด dev ของสวิตช์: ทั้งฉากเป็นดินปั้นสีเข้ม แผ่นในฉากจึงเป็นสีเดียว (วัดจากจอตอนจบท่าบิน) — การ์ดเริ่มจากสีนั้นแล้วจางเป็นการ์ด */
+.v3-wmorph::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(37 42 62);
+  opacity: 0;
+  content: '';
+}
+.v3-wmorph[data-print='1'][data-night='1']::after {
   opacity: 1;
+}
+.v3-wmorph.is-anim::after {
+  transition: opacity 0.78s cubic-bezier(0.65, 0, 0.25, 1);
 }
 .v3-wmorph.is-anim {
   transition:
@@ -1324,8 +1363,13 @@ html.player-cursor [contenteditable='true'] {
     border-radius 0.78s cubic-bezier(0.65, 0, 0.25, 1),
     box-shadow 0.78s cubic-bezier(0.65, 0, 0.25, 1);
 }
-.v3-wmorph.is-anim .v3-wmorph-island {
-  transition: opacity 0.3s ease;
+.v3-wmorph.is-anim .v3-wmorph-photo {
+  transition:
+    left 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    top 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    width 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    height 0.78s cubic-bezier(0.65, 0, 0.25, 1),
+    border-radius 0.78s cubic-bezier(0.65, 0, 0.25, 1);
 }
 /* หัวข้อ/ปุ่มกลับโผล่หลังกองกาง · หายก่อนกองหุบ */
 .v3-works-title,
@@ -1373,7 +1417,9 @@ html.player-cursor [contenteditable='true'] {
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.2s ease;
+  transition:
+    opacity 0.35s ease,
+    background-color 0.2s ease;
 }
 .v3-works-back:hover {
   background: #fff;

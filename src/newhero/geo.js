@@ -7,6 +7,19 @@ import * as THREE from 'three'
  * เรียกใช้ ถ้า Rider ไปดึงจาก NewHeroScene จะกลายเป็น import วน)
  */
 export function roundedBoxGeo(w, h, d, r) {
+  const g = new THREE.ExtrudeGeometry(roundedShape(w, h, r), { depth: d, bevelEnabled: false })
+  g.translate(0, 0, -d / 2)
+  return g
+}
+
+/** แผ่นแบนรูปเดียวกับหน้าของกล่องข้างบน วางที่ระนาบ z */
+export function roundedFaceGeo(w, h, z, r) {
+  const g = new THREE.ShapeGeometry(roundedShape(w, h, r))
+  g.translate(0, 0, z)
+  return g
+}
+
+function roundedShape(w, h, r) {
   const s = new THREE.Shape()
   const x = -w / 2
   const y = -h / 2
@@ -20,7 +33,5 @@ export function roundedBoxGeo(w, h, d, r) {
   s.quadraticCurveTo(x, y + h, x, y + h - rr)
   s.lineTo(x, y + rr)
   s.quadraticCurveTo(x, y, x + rr, y)
-  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false })
-  g.translate(0, 0, -d / 2)
-  return g
+  return s
 }

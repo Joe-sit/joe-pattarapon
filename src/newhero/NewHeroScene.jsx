@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { Mascot } from '@/joespresso/scene/Mascot'
 import { useDisposable, makeRandom, gradientTexture, LOW_END, damp, clamp, addCel, makeCelUniforms } from '@/joespresso/scene/utils'
 import { DEFAULTS, getTuner, useTuner } from './tuner'
-import { roundedBoxGeo } from './geo'
+import { roundedBoxGeo, roundedFaceGeo } from './geo'
 import { Globe } from './Globe'
 import { EdgeClouds } from './EdgeClouds'
 import { Palette } from './palette'
@@ -25,7 +25,7 @@ import { CoffeeMug } from './CoffeeMug'
 import { ForeCursor } from './ForeCursor'
 import { BgTitle } from './BgTitle'
 import { ForeJigsaw, Jigsaw } from './Jigsaw'
-import { ForePhone, GlassArrow, WorkPhone } from './WorkPhone'
+import { ForePolaroid, GlassArrow, WorkPolaroid } from './WorkPolaroid'
 import { ScreenPlace } from './ScreenPlace'
 import { WorkFolder } from './WorkFolder'
 import { WorkStack } from './WorkStack'
@@ -47,7 +47,7 @@ import { heroView } from './heroView'
 import { CardClip } from './cardClip'
 import { SLAB_CURVE, WaveSlab, slabFrame } from './WaveSlab'
 import { heroPointer, holdHeroPointer } from './heroPointer'
-import { IntroClock, introSet, introSince, introSkip, introTime, outBack as introBack, ribbonStart } from './intro'
+import { IntroClock, introRim, introSet, introSince, introSkip, introTime, outBack as introBack, ribbonStart } from './intro'
 import { setNewHeroReady } from './ready'
 import { Entrance, entranceBlend, entranceSample, entranceU } from './Entrance'
 import { portalRide } from './portalRide'
@@ -1890,7 +1890,12 @@ function Panel({ w = 5.2, h = 6.5, d = 1.7, band = 0, cells = 0, stripe = false,
    * ทุกอย่างวาดด้วยกล้องตัวเดียวกันในบัฟเฟอร์เดียวกัน ตำแหน่งจึงตรงโดยอัตโนมัติ
    */
   const r = Math.min(w, h) * 0.17
-  const geo = useMemo(() => roundedBoxGeo(w, h, d, r), [w, h, d, r])
+  /**
+   * ช่องมองทะลุเจาะด้วย *แผ่นหน้า* ไม่ใช่ทั้งกล่อง — กล่องมีสันข้าง ช่องจึงกว้างกว่าหน้าบานจริง ~3px ที่ขอบฝั่งใกล้กล้อง
+   * ด่านโหลดวางช่องของมันตามหน้าบาน (PanelProbe ฉายที่ z = d/2) พอด่านเปิดหมด ขอบซ้ายของบานขวาจึงงอกออกทันที
+   * (Joe 2026-12-21 "บานขวาสุด ตรงขอบซ้ายอยู่ดี ๆ มันลึก") · ตัวกล่องไม่มีสีอยู่แล้ว ไม่มีใครเห็นสันที่หายไป
+   */
+  const geo = useMemo(() => (portal ? roundedFaceGeo(w, h, d / 2, r) : roundedBoxGeo(w, h, d, r)), [portal, w, h, d, r])
   useDisposable(geo)
 
   const bh = h * band
@@ -3280,7 +3285,19 @@ function Scene({ bare = false }) {
   /** rim แบบหน้ากากเงาตัว (แถบเรียบเกาะเส้นรอบรูป) — ปิด = rim ขอบภาพแบบเดิม (rimFx ฟุ้งทั้งฉาก) */
   const maskRim = t.charRim > 0.5 && !clay
   const aces = t.flatTone > 0.5
+  /**
+   * ระนาบ + กรอบหน้าต่าง ส่งให้ CameraFX (rimBehind) — อ่านเมทริกซ์สดทุกเฟรม
+   * มุม × 0.85: มุมบานเป็นโค้งกำลังสอง (roundedShape) ป่องออกกว่าวงกลมรัศมีเดียวกัน — วงกลมที่ผ่านกลางโค้งเดียวกันเล็กกว่า 15%
+   */
+  const winPlane = useMemo(() => ({ obj: null, x0: 0, gap: 1, y: 0, n: 0, w: 1, h: 1, r: 0 }), [])
+  {
+    const n = Math.round(t.panelCount)
+    Object.assign(winPlane, { x0: t.panelX - ((n - 1) / 2) * t.panelGap, gap: t.panelGap, y: t.panelBase + t.panelH / 2, n, w: t.panelW, h: t.panelH, r: Math.min(t.panelW, t.panelH) * 0.17 * 0.85 })
+  }
+  /** ความแรงแสงขอบระหว่างอินโทร — ค่อย ๆ ติดหลังผ้าคลุมของด่านโหลดเปิด (./intro introRim) */
+  const rimK = useRef(0)
   useFrame(({ gl }) => {
+    rimK.current = introRim()
     if (gl.toneMappingExposure !== t.exposure) gl.toneMappingExposure = t.exposure
     /**
      * ไม่เอา ACES เป็นค่าเริ่มต้น
@@ -3453,6 +3470,8 @@ function Scene({ bare = false }) {
           focusBody={charFocus}
           focusWant={() => (ridePose.hover ? t.focusAmt : 0)}
           rim={t.rimFx > 0.5 ? (maskRim ? t.vecRim : t.rimFxInt) : 0}
+          rimK={rimK}
+          rimBehind={portal ? winPlane : null}
           rimBody={maskRim ? charBody : null}
           rimColor={maskRim ? VEC_RIM : '#fff3dc'}
           rimW={maskRim ? t.vecRimW : t.rimFxW}
@@ -3597,6 +3616,14 @@ function Scene({ bare = false }) {
           )
         })}
         </CardClip>
+        {/* ระนาบหน้าบาน — แสงขอบ (CameraFX rimAllow) ข้ามวิวในหน้าต่าง */}
+        <group
+          name="win-plane"
+          ref={(o) => {
+            winPlane.obj = o
+          }}
+          position={[0, 0, t.panelD / 2]}
+        />
         {/* ฉายกรอบบานลงพิกัดจอให้สปแลชเอาไปเป็นเป้ามอร์ฟ (ดู newhero/panelScreen) */}
         <PanelProbe
           count={Math.round(t.panelCount)}
@@ -3953,13 +3980,13 @@ function Scene({ bare = false }) {
           </ForeJigsaw>
         </CardClip>
       )}
-      {/* มือถือเอียง (จอ wireframe) + ลูกศรกระจกฝ้า ลอยข้างมือตัวละคร หน้าบานที่สาม (newhero/WorkPhone) · โผล่ต่อจากสวิตช์ในชุด prop · ตัดตามการ์ด */}
+      {/* โพลารอยด์เอียง + ลูกศรกระจกฝ้า ลอยข้างมือตัวละคร หน้าบานที่สาม (newhero/WorkPolaroid) · โผล่ต่อจากสวิตช์ในชุด prop · ตัดตามการ์ด */}
       {t.pp > 0.5 && (
         <CardClip on={bare}>
-          <ForePhone>
+          <ForePolaroid>
             <Appear at={t.enDelay + t.enDur + t.inPropAt + t.inPropGap * 2} dur={t.inPropDur} over={t.inOver}>
-              {/* ชี้ = ป้าย Selected work · กด = ลายบนจอกระจายลอยไปขวา แล้วหน้าเลื่อนไปแผงผลงาน (newhero/WorkPhone · pages WorksView) */}
-              <WorkPhone rotation={[t.ppRotX * RAD, t.ppRotY * RAD, t.ppRotZ * RAD]}>
+              {/* ชี้ = ป้าย Selected work · กด = แผ่นหมุนบินเข้าหาคนดูแล้วกลายเป็นการ์ดผลงาน (newhero/WorkPolaroid · pages/WorksView) */}
+              <WorkPolaroid rotation={[t.ppRotX * RAD, t.ppRotY * RAD, t.ppRotZ * RAD]}>
                 {t.ppAr > 0.5 && (
                   <GlassArrow
                     position={[t.ppArX, t.ppArY, t.ppArZ]}
@@ -3967,9 +3994,9 @@ function Scene({ bare = false }) {
                     scale={t.ppArS}
                   />
                 )}
-              </WorkPhone>
+              </WorkPolaroid>
             </Appear>
-          </ForePhone>
+          </ForePolaroid>
         </CardClip>
       )}
       {/* แฟ้มผลงาน: การ์ดปกงานจริงโผล่ขอบ (sneak peek selected work) มุมขวาล่างใต้ย่อหน้า (newhero/WorkFolder) · โผล่ต่อจากกระดาษ · ตัดตามการ์ด */}

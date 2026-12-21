@@ -81,6 +81,23 @@ export function introSince() {
   return now < 0 ? -Infinity : now - introEnd()
 }
 
+/**
+ * ความแรงของแสงขอบ (rim ของ CameraFX) ระหว่างอินโทร 0..1 — ค่อย ๆ ติด ไม่ใช่โผล่มาเต็ม
+ * (Joe 2026-12-21 "จังหวะ rim light มันแสดง มันทำให้ไม่เนียน")
+ *
+ * ผ้าคลุมของด่านโหลดบังขอบบานไว้จนถึงช่วงท้ายของท่าคลี่ (เริ่มจางที่ 84% ของ clearAt) แผ่นฟ้าของด่านไม่มีแสงขอบ
+ * ถ้า rim ติดเต็มอยู่ใต้ผ้า พอผ้าเปิดขอบบานจะสว่างพรึ่บในสี่เฟรม — จึงเริ่มจากศูนย์ตรงนั้น แล้วไล่ขึ้นตลอด RIM_DUR วินาที
+ * จบราวตอนตัวละครเข้าที่ · ไม่มีด่าน (เล่นอินโทรซ้ำ) = เริ่มไล่ตั้งแต่ต้น · ปิดอินโทร = เต็มเลย
+ */
+const RIM_FROM = 0.84
+const RIM_DUR = 1.3
+export function introRim() {
+  if (getTuner().intro < 0.5) return 1
+  const u = Math.min(1, Math.max(0, (introTime() - introGate.clearAt * RIM_FROM) / RIM_DUR))
+  /* rim ผสมแบบ screen และตัดที่ 1 (อิ่มตัวเร็ว) — ยกกำลังให้ช่วงต้นขึ้นช้า ตาจึงเห็นไล่สม่ำเสมอ */
+  return (u * u * (3 - 2 * u)) ** 1.5
+}
+
 /** วินาทีนับจากอินโทรเริ่ม (ติดลบ = ยังไม่เริ่ม) */
 export function introTime() {
   return intro.armed ? intro.time : -1

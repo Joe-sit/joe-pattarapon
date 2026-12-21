@@ -937,21 +937,21 @@ export const DEFAULTS = {
   /* ── จิ๊กซอว์สองชิ้น ส้ม design + ม่วง dev (ชั้นหน้าสุด — newhero/Jigsaw ForeJigsaw) ─────────────
    * Joe 2026-12-20 "เพิ่ม jigsaw แบบนี้หน่อย แต่เอาสีเรียบๆเข้ากับของเรา" → "เอา jigsaw เป็น foreground"
    * SX/SY = กลางชุดบนจอ (สัดส่วนจากซ้ายบน) · D = ห่างกล้อง (หน่วยฉาก ของอื่น ~16) · H = ชิ้นสูงเท่าไรของจอ · Rot = หมุนเพิ่มจากท่าหันเข้ากล้อง */
-  /* มือถือแก้วเครื่องเดิมของบท Research/Design/Code (จอหน้าตัวละคร + echo สีรุ้ง) เอียงข้างมือตัวละคร (newhero/WorkPhone · Joe "เอา device phone ที่เคยทำไว้สิ")
-     จุดบนจอ SX/SY · ห่างกล้อง D · เครื่องสูง H ของจอ · Rot = ท่าเอียง · Ar* = ลูกศรกระจกฝ้า (หน่วย = ความสูงเครื่อง, ปลายแหลมที่ X/Y/Z) */
+  /* โพลารอยด์ข้างมือตัวละคร ทางเข้า Selected work (newhero/WorkPolaroid · Joe 2026-12-21 "เปลี่ยน device phone เป็น polaroid")
+     จุดบนจอ SX/SY · ห่างกล้อง D · แผ่นสูง H ของจอ · Rot = ท่าเอียง · Ar* = ลูกศรกระจกฝ้า (หน่วย = ความสูงแผ่น, ปลายแหลมที่ X/Y/Z) */
   pp: 1,
   ppSX: 0.585,
   ppSY: 0.42,
   ppD: 12,
-  ppH: 0.3,
+  ppH: 0.26,
   ppRotX: -10,
   ppRotY: -24,
   ppRotZ: -10,
   ppAr: 1,
-  ppArX: 0.08,
-  ppArY: -0.1,
+  ppArX: 0.27,
+  ppArY: -0.17,
   ppArZ: 0.14,
-  ppArS: 0.42,
+  ppArS: 0.34,
   ppArRotX: -12,
   ppArRotY: -18,
   ppArRotZ: -18,

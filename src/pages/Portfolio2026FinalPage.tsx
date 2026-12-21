@@ -7,8 +7,6 @@ import { PlayerCursor } from '@/components/PlayerCursor'
 import { drawLogo, LOGO_PETALS } from '@/joespresso/logoDraw'
 import { Final2026Gate } from './Final2026Gate'
 import { WorksView } from './WorksView'
-import { FaceShotMaker } from '@/sections/hero/FaceShot'
-import { PHONE_FACE } from '@/newhero/WorkPhone'
 import { HERO_HEADLINE } from './final2026Assets'
 import { headlineReady } from '@/sections/hero/headlineReady'
 import { SITE } from '@/config/site'
@@ -1077,11 +1075,8 @@ export function Portfolio2026FinalPage() {
           {HERO_ROLE && <HeroRole />}
         </div>
       </section>
-      {/* หน้าผลงาน (placeholder) — กดจอมือถือในฉาก แล้วเครื่องแปลงร่างเป็นการ์ดใบหน้า ใบอื่นซ้อนบน/ล่าง */}
+      {/* หน้าผลงาน (placeholder) — กดโพลารอยด์ในฉาก แล้วแผ่นแปลงร่างเป็นการ์ดใบหน้า ใบอื่นซ้อนบน/ล่าง */}
       <WorksView root={rootRef} />
-      {/* ภาพจอมือถือในฉาก (หน้าตัวละคร + ชั้น echo สีรุ้ง ชุดเดียวกับเครื่องในบท Code) — ปั้นครั้งเดียวบนแคนวาสนอกจอ ใต้ด่านโหลด แล้วถอดตัวเอง
-          (newhero/WorkPhone อ่าน faceShot) · ตอนนี้จอเป็นเทา placeholder (PHONE_FACE = false) ไม่ต้องปั้น */}
-      {PHONE_FACE && <FaceShotMaker />}
     </div>
   )
 }

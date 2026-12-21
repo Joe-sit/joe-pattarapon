@@ -203,7 +203,7 @@ export function PlayerCursor({ live = true }: { live?: boolean }) {
       }
     }
     /* tooltip About me ของตัวละคร hero (หน้า /2026-final ฟัง event เดียวกันนี้)
-       hero-label = ป้ายเดียวกันแต่ข้อความมากับ event (มือถือ wireframe = Selected work · newhero/WorkPhone) */
+       hero-label = ป้ายเดียวกันแต่ข้อความมากับ event (โพลารอยด์ = Selected work · newhero/WorkPolaroid) */
     const about = (e: Event) => {
       const d = (e as CustomEvent<{ on?: boolean; text?: string }>).detail
       st.about = !!d?.on

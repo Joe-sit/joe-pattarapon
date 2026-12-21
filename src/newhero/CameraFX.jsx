@@ -54,6 +54,16 @@ const FRAG = /* glsl */ `
   uniform float uRimShade;
   uniform vec3 uRimL;
   uniform vec2 uProj;
+  /**
+   * แถวหน้าต่าง (วิวข้างในไม่ได้ rim) — uBehind = ระนาบหน้าบานใน view space (normal, ระยะ) · uUnproj = ถอด NDC → พิกัดกล้อง (รวม view offset)
+   * uWinX/uWinY = แกนของระนาบ (จุดบนระนาบ → พิกัดบาน) · uWin = กลางบานแรก x, ระยะห่าง, กลาง y, จำนวน · uWinB = ครึ่งกว้าง, ครึ่งสูง, มุม
+   */
+  uniform vec4 uBehind;
+  uniform vec4 uUnproj;
+  uniform vec4 uWinX;
+  uniform vec4 uWinY;
+  uniform vec4 uWin;
+  uniform vec3 uWinB;
   uniform float uNight;
   /**
    * rim แบบภาพประกอบ (โหมดเวกเตอร์ของ hero) — ใช้แทน rimGlow เมื่อ uMaskOn = 1
@@ -166,6 +176,30 @@ const FRAG = /* glsl */ `
   }
 
   /**
+   * พิกเซลนี้ได้ rim ไหม (0 = วิวในหน้าต่าง)
+   *
+   * ขอบบานคือรอยตัด stencil ไม่ใช่ขอบของวัตถุ แต่ความลึกกระโดดตรงนั้นเหมือนกัน rimGlow จึงให้แถบสว่างเป็นขั้น ๆ
+   * พิกเซลแตกตลอดขอบซ้ายของทุกบาน (Joe 2026-12-21 "บานขวาสุด ตรงขอบซ้าย … มี rim แบบไม่เนียบ")
+   * ขอบบานมีไฮไลต์ของกระจก (PortalGlass) ที่คิดจากระยะถึงขอบจริงอยู่แล้ว
+   *
+   * ในกรอบบาน: ต้องอยู่หน้าระนาบเกินพื้นหญ้าที่ยื่นออกมา (วัดได้ ≤ 4 หน่วย · ของที่ลอยหน้าฉากใกล้สุดคือจานสี 7.3) จึงได้ rim
+   * นอกกรอบบาน: ได้ตามปกติ · กรอบเผื่อออก 0.06 หน่วย (~2px) ให้พิกเซลขอบที่ผสมกับฟ้านับเป็นในบาน
+   */
+  float rimAllow(vec2 uv, float d) {
+    if (uWin.w < 0.5) return 1.0;
+    vec3 r = vec3((uv * 2.0 - 1.0) * uUnproj.xy + uUnproj.zw, -1.0);
+    float nr = dot(uBehind.xyz, r);
+    float ahead = d * nr + uBehind.w;
+    if (ahead > 7.0 || abs(nr) < 1e-4) return 1.0;
+    vec3 h = r * (-uBehind.w / nr);
+    vec2 q = vec2(dot(uWinX.xyz, h) + uWinX.w, dot(uWinY.xyz, h) + uWinY.w);
+    float i = clamp(floor((q.x - uWin.x) / uWin.y + 0.5), 0.0, uWin.w - 1.0);
+    vec2 e = abs(vec2(q.x - uWin.x - i * uWin.y, q.y - uWin.z)) - uWinB.xy + uWinB.z;
+    float sd = length(max(e, 0.0)) + min(max(e.x, e.y), 0.0) - uWinB.z;
+    return sd > 0.06 ? 1.0 : smoothstep(5.0, 7.0, ahead);
+  }
+
+  /**
    * rim จากภาพ — "แสงที่เกาะผิวใกล้ขอบฝั่งไฟ" ไม่ใช่เส้นขอบ
    *
    * fresnel (มุมผิวกับสายตา) ใช้กับตัวละครทรงกล่องไม่ได้: หน้าแบน ค่าเท่ากันทั้งหน้า
@@ -184,6 +218,8 @@ const FRAG = /* glsl */ `
     float d0 = linDepth(uv);
     // พื้นหลัง (สุดระยะ) ไม่ใช่วัตถุ
     if (d0 > uFar * 0.98) return 0.0;
+    float allow = rimAllow(uv, d0);
+    if (allow <= 0.0) return 0.0;
     float t = uRimThresh * d0;
     float t2 = t * (1.0 + uRimSoft * 4.0);
     float glow = 0.0;
@@ -209,7 +245,7 @@ const FRAG = /* glsl */ `
     // ทิศของ cross ขึ้นกับลำดับอนุพันธ์ซึ่งกลับด้านได้ตามบัฟเฟอร์ — ผิวที่เห็นต้องหันหากล้อง (z บวก) เสมอ
     if (n.z < 0.0) n = -n;
     float facing = clamp(dot(n, uRimL), 0.0, 1.0);
-    return glow * mix(1.0, facing, uRimShade);
+    return allow * glow * mix(1.0, facing, uRimShade);
   }
 
   /**
@@ -311,6 +347,10 @@ const FRAG = /* glsl */ `
 const MASK_MAT = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, toneMapped: false })
 const CLEAR_C = new THREE.Color()
 
+const BP = new THREE.Vector3()
+const BN = new THREE.Vector3()
+const BA = new THREE.Vector3()
+
 /**
  * วาดหน้ากากเงาตัว: กิ่งตัวละครด้วยกล้องหลัก สีขาวล้วน ลงบัฟเฟอร์หน้ากาก
  *
@@ -370,6 +410,11 @@ export function CameraFX({
   tone = 1,
   /** ตัวคูณความแรง rim แบบ ref (อ่านทุกเฟรม ไม่ต้อง re-render) — ฉากที่หรี่ทั้งภาพเองต้องหรี่ rim ตาม ไม่งั้นขอบขาวลอยบนความมืด */
   rimK = /** @type {{ current: number } | null} */ (null),
+  /**
+   * แถวหน้าต่างของ hero: obj = กลุ่มที่ระนาบ xy คือหน้าบาน (หันหน้าตาม +z) · x0/gap/y/n = กลางบานแรก ระยะห่าง กลางแนวตั้ง จำนวน · w/h/r = ขนาดบาน
+   * วิวในหน้าต่างไม่ได้ rimGlow (ดู rimAllow) · null = ได้ทั้งฉาก
+   */
+  rimBehind = /** @type {{ obj: THREE.Object3D | null, x0: number, gap: number, y: number, n: number, w: number, h: number, r: number } | null} */ (null),
   /**
    * rim แบบภาพประกอบ: { obj } = กิ่งตัวละครที่จะวาดเป็นหน้ากาก (อ่านทุกเฟรม — obj โผล่ทีหลังได้)
    * ให้มาเมื่อไร rim เกาะเฉพาะเส้นรอบรูปของกิ่งนั้น และ rim = สัดส่วนผสมสี (ดู maskRim) · null = rimGlow ทั้งฉาก
@@ -483,6 +528,12 @@ export function CameraFX({
         uRimShade: { value: 0.7 },
         uRimL: { value: new THREE.Vector3(0, 1, 0) },
         uProj: { value: new THREE.Vector2(1, 1) },
+        uBehind: { value: new THREE.Vector4(0, 0, 1, 0) },
+        uUnproj: { value: new THREE.Vector4(1, 1, 0, 0) },
+        uWinX: { value: new THREE.Vector4() },
+        uWinY: { value: new THREE.Vector4() },
+        uWin: { value: new THREE.Vector4(0, 1, 0, 0) },
+        uWinB: { value: new THREE.Vector3(1, 1, 0) },
         uMask: { value: null },
         uMaskOn: { value: 0 },
         uMaskMix: { value: 0 },
@@ -559,6 +610,27 @@ export function CameraFX({
     gl.setRenderTarget(target)
     gl.clear()
     gl.render(scene, camera)
+    /* หลัง gl.render: เมทริกซ์โลกของเฟรมนี้อัปเดตแล้ว */
+    const bo = rimBehind?.obj
+    if (bo) {
+      const e = camera.projectionMatrix.elements
+      m.uUnproj.value.set(1 / e[0], 1 / e[5], e[8] / e[0], e[9] / e[5])
+      BP.setFromMatrixPosition(bo.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
+      BN.setFromMatrixColumn(bo.matrixWorld, 2).transformDirection(camera.matrixWorldInverse)
+      m.uBehind.value.set(BN.x, BN.y, BN.z, -BN.dot(BP))
+      /* แกน x/y ของระนาบใน view space หารความยาวกำลังสอง = ฉายจุดบนระนาบกลับเป็นพิกัดในกลุ่ม */
+      for (const [k, u] of [
+        [0, m.uWinX.value],
+        [1, m.uWinY.value],
+      ]) {
+        BA.setFromMatrixColumn(bo.matrixWorld, k)
+        const l2 = BA.lengthSq()
+        BA.transformDirection(camera.matrixWorldInverse).multiplyScalar(1 / Math.sqrt(l2))
+        u.set(BA.x, BA.y, BA.z, -BA.dot(BP))
+      }
+      m.uWin.value.set(rimBehind.x0, rimBehind.gap, rimBehind.y, rimBehind.n)
+      m.uWinB.value.set(rimBehind.w / 2, rimBehind.h / 2, rimBehind.r)
+    } else m.uWin.value.w = 0
     if (maskRT) {
       const root = rim > 0 && rimBody?.obj ? rimBody.obj : fv > 0 && focusBody?.obj ? focusBody.obj : null
       /* ไม่มีอะไรต้องวาดและหน้ากากว่างอยู่แล้ว = ข้าม (ไม่ล้างบัฟเฟอร์ทุกเฟรมเปล่า ๆ) */

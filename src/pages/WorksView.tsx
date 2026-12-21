@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, RefObject } from 'react'
+import { PHOTO, PRINT } from '@/newhero/printShape'
 
 /**
- * หน้าผลงาน (Selected work) — กดจอมือถือในฉาก hero แล้วเครื่องแปลงร่างเป็นการ์ดใบหน้า ใบอื่นซ้อนโผล่บน/ล่าง
- * (Joe 2026-12-20 "กดหน้าจอ phone device แล้วให้มันไปหน้าผลงานแล้วแสดงผลงาน layout นี้ · phone device shape morph to card" + ภาพอ้างอิงการ์ดซ้อนแนวตั้ง)
+ * หน้าผลงาน (Selected work) — กดโพลารอยด์ในฉาก hero แล้วแผ่นแปลงร่างเป็นการ์ดใบหน้า ใบอื่นซ้อนโผล่บน/ล่าง
+ * (Joe 2026-12-20 "กดแล้วให้มันไปหน้าผลงานแล้วแสดงผลงาน layout นี้ · shape morph to card" + ภาพอ้างอิงการ์ดซ้อนแนวตั้ง · 2026-12-21 มือถือ → โพลารอยด์)
  *
- * จังหวะเปิด: มือถือในฉาก (newhero/WorkPhone) หมุนหนึ่งรอบพร้อมเข้าใกล้คนดูจนอยู่กลางจอ หันตรง (Joe "story motion … continue seamless")
- *   แล้วส่ง hero-works { open: true, rect } — rect = กรอบจอบนหน้าเว็บ · เครื่องซ่อนตามไปสามเฟรม
- *   → การ์ดแปลงร่าง (morph) ทับกรอบนั้นพอดี หน้าตาเดียวกับจอ (ไล่สีเดียวกัน · ขอบแก้วรอบนอก · island) แล้วยืดเป็นการ์ดใบหน้ากลางจอ
+ * จังหวะเปิด: โพลารอยด์ในฉาก (newhero/WorkPolaroid) หมุนหนึ่งรอบพร้อมเข้าใกล้คนดูจนอยู่กลางจอ หันตรง (Joe "story motion … continue seamless")
+ *   แล้วส่ง hero-works { open: true, rect } — rect = กรอบแผ่นบนหน้าเว็บ · แผ่นซ่อนตามไปสามเฟรม
+ *   → การ์ดแปลงร่าง (morph) ทับกรอบนั้นพอดี หน้าตาเดียวกัน (กระดาษไล่สีเดียวกัน + รูปในช่องเดียวกัน) แล้วยืดเป็นการ์ดใบหน้ากลางจอ
+ *     รูปไม่หาย: ไหลจากช่องรูปโพลารอยด์ไปลงช่องรูปของการ์ด
  *   พื้นหลังยังเป็นฉาก hero เดิม (Joe "BG หลังยังควรเป็น hero เดิม") — ไม่มีแผงทึบ
- *   → แปลงเสร็จ: สลับเป็นการ์ดจริงในกอง (หน้าตาเดียวกัน) เนื้อในจางขึ้น ใบบน/ล่างกางออกจากหลังใบหน้า
- * จังหวะปิด (ปุ่ม Back / Esc): กองหุบเข้าหลังใบหน้า → การ์ดแปลงร่างหดกลับเป็นกรอบจอ (ขอบแก้ว/island กลับมา) → ส่ง hero-works { open: false }
- *   เครื่องในฉากโผล่ตรงนั้นแล้วบินย้อนกลับที่เดิม
+ *   → แปลงเสร็จ: สลับเป็นการ์ดจริงในกอง (หน้าตาเดียวกัน) ตัวหนังสือจางขึ้น ใบบน/ล่างกางออกจากหลังใบหน้า
+ * จังหวะปิด (ปุ่ม Back / Esc): กองหุบเข้าหลังใบหน้า → การ์ดแปลงร่างหดกลับเป็นโพลารอยด์ → ส่ง hero-works { open: false }
+ *   แผ่นในฉากโผล่ตรงนั้นแล้วบินย้อนกลับที่เดิม
  *
  * เนื้อการ์ดยังเป็น placeholder สีเทาตามที่ Joe ขอ (วงกลม + แถบหัวข้อ + บรรทัด · กล่องรูปไอคอนจาง)
  * เลื่อนเปลี่ยนใบ: ล้อเมาส์ / ลูกศรขึ้นลง / คลิกใบที่โผล่
@@ -34,28 +36,55 @@ function frontRect(): Rect {
   return { cx: window.innerWidth / 2, cy: window.innerHeight / 2, w, h, angle: 0, r: CARD_R }
 }
 
-/** ขอบแก้วรอบจอของเครื่อง (นอกกรอบจอ) ≈ 1.44% ของความสูงจอ — ตรงกับ INSET ของ newhero/WorkPhone */
-const RIM = 0.0144
+const styleOf = (r: Rect): CSSProperties => ({
+  left: r.cx - r.w / 2,
+  top: r.cy - r.h / 2,
+  width: r.w,
+  height: r.h,
+  rotate: `${r.angle}deg`,
+  borderRadius: r.r,
+})
 
-const styleOf = (r: Rect, phone: boolean): CSSProperties =>
-  ({
-    left: r.cx - r.w / 2,
-    top: r.cy - r.h / 2,
-    width: r.w,
-    height: r.h,
-    rotate: `${r.angle}deg`,
-    borderRadius: r.r,
-    '--rim': `${phone ? r.h * RIM : 0}px`,
-  }) as CSSProperties
+/** ช่องรูปของการ์ด (% ของการ์ด) — ตรงกับ .v3-wcard-body (ขอบ 6% ของความกว้าง) + .v3-wcard-img (กว้าง 40% ของเนื้อใน ชิดขวา มุม 16px) */
+const PAD = 6
+const IMG_W = (100 - PAD * 2) * 0.4
+const CARD_PHOTO: CSSProperties = {
+  left: `${100 - PAD - IMG_W}%`,
+  top: `${PAD * ASPECT}%`,
+  width: `${IMG_W}%`,
+  height: `${100 - PAD * ASPECT * 2}%`,
+  borderRadius: 16,
+}
+/** ช่องรูปของโพลารอยด์ (newhero/printShape) */
+const printPhoto = (r: Rect): CSSProperties => ({
+  left: `${(PHOTO.x / PRINT.w) * 100}%`,
+  top: `${PHOTO.y * 100}%`,
+  width: `${(PHOTO.s / PRINT.w) * 100}%`,
+  height: `${PHOTO.s * 100}%`,
+  borderRadius: PHOTO.r * r.h,
+})
+
+/** ไอคอนรูปภาพ placeholder */
+function PhotoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <rect x="3" y="4" width="18" height="16" rx="3" />
+      <circle cx="15.5" cy="9" r="1.8" />
+      <path d="M3.5 17.5 9 12l4.5 4.5 2.5-2.5 4.5 4" />
+    </svg>
+  )
+}
 
 type Phase = 'closed' | 'opening' | 'open' | 'closing'
 
 export function WorksView({ root }: { root: RefObject<HTMLDivElement | null> }) {
   const [phase, setPhase] = useState<Phase>('closed')
   const [active, setActive] = useState(0)
-  /** การ์ดแปลงร่าง: กรอบตอนนี้ · มีทรานสิชันไหม (ตั้งท่าเริ่มต้องไม่มี) · phone = หน้าตาจอมือถือ (ขอบแก้ว + island) หรือการ์ด */
-  const [morph, setMorph] = useState<{ rect: Rect; anim: boolean; phone: boolean } | null>(null)
+  /** การ์ดแปลงร่าง: กรอบตอนนี้ · มีทรานสิชันไหม (ตั้งท่าเริ่มต้องไม่มี) · print = หน้าตาโพลารอยด์หรือการ์ด */
+  const [morph, setMorph] = useState<{ rect: Rect; anim: boolean; print: boolean } | null>(null)
   const from = useRef<Rect | null>(null)
+  /** สวิตช์อยู่ฝั่ง dev — โพลารอยด์ในฉากเป็นดินปั้นสีเข้มสีเดียว การ์ดแปลงร่างจึงเริ่ม/จบด้วยสีนั้น */
+  const [night, setNight] = useState(false)
   const timers = useRef<number[]>([])
   const wheelAt = useRef(0)
 
@@ -64,18 +93,19 @@ export function WorksView({ root }: { root: RefObject<HTMLDivElement | null> }) 
   }
   useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), [])
 
-  /* เปิด: วางการ์ดแปลงร่างทับจอมือถือ แล้วเฟรมถัดไปปล่อยให้ไหลไปเป็นการ์ดใบหน้า */
+  /* เปิด: วางการ์ดแปลงร่างทับโพลารอยด์ แล้วเฟรมถัดไปปล่อยให้ไหลไปเป็นการ์ดใบหน้า */
   useEffect(() => {
     const onWorks = (e: Event) => {
-      const d = (e as CustomEvent<{ open?: boolean; rect?: Rect }>).detail
+      const d = (e as CustomEvent<{ open?: boolean; rect?: Rect; night?: boolean }>).detail
       if (!d?.open || !d.rect) return
       from.current = d.rect
+      setNight(!!d.night)
       setActive(0)
-      setMorph({ rect: d.rect, anim: false, phone: true })
+      setMorph({ rect: d.rect, anim: false, print: true })
       setPhase('opening')
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          setMorph({ rect: frontRect(), anim: true, phone: false })
+          setMorph({ rect: frontRect(), anim: true, print: false })
         }),
       )
       later(() => {
@@ -94,19 +124,19 @@ export function WorksView({ root }: { root: RefObject<HTMLDivElement | null> }) 
     else el.dataset.works = '1'
   }, [phase, root])
 
-  /* ปิด: กองหุบ → การ์ดแปลงร่างหดกลับไปที่มือถือ → มือถือกลับมา */
+  /* ปิด: กองหุบ → การ์ดแปลงร่างหดกลับเป็นโพลารอยด์ → แผ่นในฉากกลับมา */
   const close = useCallback(() => {
     if (phase !== 'open') return
     setPhase('closing')
     later(() => {
-      setMorph({ rect: frontRect(), anim: false, phone: false })
+      setMorph({ rect: frontRect(), anim: false, print: false })
       requestAnimationFrame(() =>
         requestAnimationFrame(() => {
-          if (from.current) setMorph({ rect: from.current, anim: true, phone: true })
+          if (from.current) setMorph({ rect: from.current, anim: true, print: true })
         }),
       )
     }, STACK_MS)
-    /* การ์ดหดถึงกรอบจอ → เครื่องในฉากโผล่ที่เดิมแล้วบินกลับ · เก็บการ์ดช้าไปนิด (ซ้อนกันสองสามเฟรม ไม่มีเฟรมว่าง) */
+    /* การ์ดหดเป็นโพลารอยด์แล้ว → แผ่นในฉากโผล่ที่เดิมแล้วบินกลับ · เก็บการ์ดช้าไปนิด (ซ้อนกันสองสามเฟรม ไม่มีเฟรมว่าง) */
     later(() => {
       window.dispatchEvent(new CustomEvent('hero-works', { detail: { open: false } }))
     }, STACK_MS + MORPH_MS)
@@ -165,11 +195,7 @@ export function WorksView({ root }: { root: RefObject<HTMLDivElement | null> }) 
                       <span className="v3-ph-bar" style={{ width: '60%' }} />
                     </div>
                     <div className="v3-wcard-img">
-                      <svg viewBox="0 0 24 24" aria-hidden>
-                        <rect x="3" y="4" width="18" height="16" rx="3" />
-                        <circle cx="15.5" cy="9" r="1.8" />
-                        <path d="M3.5 17.5 9 12l4.5 4.5 2.5-2.5 4.5 4" />
-                      </svg>
+                      <PhotoIcon />
                     </div>
                   </div>
                 </div>
@@ -187,8 +213,10 @@ export function WorksView({ root }: { root: RefObject<HTMLDivElement | null> }) 
       </div>
       {/* การ์ดแปลงร่าง — มีเฉพาะช่วงเปิด/ปิด · ทรง/สีเดียวกับการ์ดใบหน้า (สลับกันได้ไม่เห็นรอยต่อ) */}
       {morph && (
-        <div className={`v3-wmorph${morph.anim ? ' is-anim' : ''}`} data-phone={morph.phone ? '1' : '0'} style={styleOf(morph.rect, morph.phone)} aria-hidden>
-          <span className="v3-wmorph-island" />
+        <div className={`v3-wmorph${morph.anim ? ' is-anim' : ''}`} data-print={morph.print ? '1' : '0'} data-night={night ? '1' : '0'} style={styleOf(morph.rect)} aria-hidden>
+          <div className="v3-wmorph-photo" style={morph.print ? printPhoto(morph.rect) : CARD_PHOTO}>
+            <PhotoIcon />
+          </div>
         </div>
       )}
     </>
