@@ -47,8 +47,11 @@ import type { BlobRevealHandle } from '@/components/BlobReveal'
 
 /** วินาทีที่ยอมรอ ก่อนออกตัวทั้งที่ยังไม่ได้สัญญาณ — กันหน้าค้างถ้ามีอะไรพัง */
 const GIVE_UP_AFTER = 12000
-/** พักหลังโหลดเสร็จจริง (จุดเติมเต็มแล้ว) ก่อนเริ่มคลี่ (ms) */
-const READY_PAUSE = 300
+/**
+ * เส้นสุดท้ายเติมสุดปลายแล้วคลี่ต่อทันที ไม่มีจังหวะพัก (Joe 2026-12-23 "continue จาก loading ตัวสุดท้าย")
+ * ECHO_LEN = วินาทีจริงที่ชั้นสีหลังบานแผ่ออกแล้วละลายเป็นฟ้าจนเต็มจอ (ดู components/BlobReveal ขั้นที่ 1) — เดินพร้อมท่าคลี่ ไม่ใช่ก่อนหน้า
+ */
+const ECHO_LEN = 1.2
 /**
  * ความคืบหน้ารวมของทุกด่านที่รอจริง (0–1) — ไม่ใช่แค่ไบต์ของไฟล์ฉาก ซึ่งครบตั้งแต่ต้นแล้วยังต้องรอคอมไพล์อีกนาน
  * น้ำหนัก: ดาวน์โหลดไฟล์ฉาก (ต่อเนื่อง) · ไฟล์ของหน้า · ฉากพร้อมวาด · อุ่น shader ทุกแคนวาส (ต่อเนื่อง) · หัวเรื่องปั้นครบ · บานฉายพิกัดได้
@@ -58,18 +61,21 @@ const LOAD_W = { bytes: 0.45, assets: 0.1, scene: 0.15, warm: 0.15, headline: 0.
 const loadView = { shown: 0, fullAt: 0 }
 /** ความยาวของการมอร์ฟทั้งท่อน (วินาที) */
 const MORPH = 1.6
-/** ช่องถัดไปออกตัวช้ากว่ากันเท่าไร — ไล่ซ้ายไปขวา */
-const STAGGER = 0.09
-/** ค้างอยู่ในท่าจุดก่อนออกตัวเท่าไร (สัดส่วนของ MORPH) — จังหวะ "รวมตัวแล้วค่อยคลี่" */
-const HOLD = 0.08
+/**
+ * แต่ละช่องออกตัวเมื่อไร (สัดส่วนของ MORPH, ซ้าย → ขวา) — เส้นสุดท้ายที่เพิ่งเติมเต็มไปก่อน แล้วสองใบที่เหลือตามแทบพร้อมกัน
+ * ซ้ายต้องไม่ช้ากว่ากลาง: ใบกลางโตไปทางซ้าย ถ้าใบซ้ายตามหลังมันจะถูกทับระหว่างทาง
+ */
+const START = [0.05, 0.065, 0]
 /**
  * ฉากจริงไหลออกจากปากบาน (ดู components/BlobReveal ขั้นที่ 2) — แต่ละบานเริ่มเมื่อเกือบลงล็อก ยาวเท่านี้ของ MORPH
  * ด่านถอดตัวเมื่อบานสุดท้ายไหลจนเต็มจอ — ไม่มีการจางทั้งแผ่นตอนท้ายอีก
  */
 const SPILL = 0.5
-const spillAt = (i: number) => HOLD + i * STAGGER + 0.74 * 0.85
 /** จำนวนช่อง — แถบโหลดสามเส้น แล้วกลายเป็นบาน */
 const DOTS = 3
+const spillAt = (i: number) => START[i] + 0.74 * 0.85
+/** เส้นคลี่ของบาน: ไซน์ — ขยับให้เห็นตั้งแต่เฟรมแรก ๆ (กำลังสามค้างราว 0.2 วิ อ่านเป็นจังหวะหยุดหลังเส้นเต็ม) */
+const unfold = (x: number) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(x))
 /**
  * ขนาดเส้นและระยะห่าง (พิกเซล) — เส้นบางสามเส้น เติมจากซ้ายไปขวา (Joe 2026-12-19 "เปลี่ยนเป็นเส้นบาง ๆ 3 เส้น")
  * เดิมเป็นกล่องมุมมน 28×28 ห่าง 18 (DOT_R 0.26 — ล้อบาน portal, Joe 2026-12-13)
@@ -100,26 +106,28 @@ function inOutA(x: number) {
  * แล้วค่อยละลายเผยฟ้า = ฟ้า → ขาว → ฟ้า ตอนนี้เป็นฟ้าเดียวกับข้างในบานตั้งแต่เส้นจนละลาย ไม่มีสีอื่นคั่น
  *
  * Joe 2026-12-20 "เอาเส้น loading สีขาว และ bg off white เล็กน้อย": ตอนรอเส้นเป็นขาวล้วนบนพื้นออฟไวต์ (GATE_PAPER) แล้วค่อยกลายเป็นฟ้าตอนคลี่
- * ตอนรอ (GLASS_DARK): ขาวล้วน · ตอนคลี่ (GLASS_LIGHT): ไล่แนวตั้งแบบฟ้าในบาน (บน SKY_TOP → ล่าง #b4e2f7)
+ * Joe 2026-12-23 ขอเปลี่ยนสี: ขาวจมไปกับพื้นออฟไวต์ → น้ำเงินของ hero (#3c6bde) โทนเดียวกับฟ้าที่มันจะกลายเป็น
+ * ตอนรอ (GLASS_DARK): น้ำเงินล้วน · ตอนคลี่ (GLASS_LIGHT): ไล่แนวตั้งแบบฟ้าในบาน (บน SKY_TOP → ล่าง #b4e2f7)
  * สต็อปตามลำดับ: เนื้อ 3 สต็อป (offset 0 / 0.55 / 1) แล้วขอบ 2 สต็อป · [r,g,b,opacity] — ขอบไม่ได้วาดแล้ว (strokeWidth 0)
  * ไม่ import จาก Landscape: ลาก three.js เข้าบันเดิลของด่านโหลด
  */
-const GLASS_DARK = [[255, 255, 255, 1], [255, 255, 255, 1], [255, 255, 255, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
+const GLASS_DARK = [[60, 107, 222, 1], [60, 107, 222, 1], [60, 107, 222, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
 const GLASS_LIGHT = [[105, 196, 239, 1], [105, 196, 239, 1], [180, 226, 247, 1], [255, 255, 255, 0.55], [18, 44, 120, 0.45]]
 /**
- * พื้นของด่าน: ออฟไวต์อ่อน ๆ ให้เส้นขาวเห็นบนพื้น · ใช้ทุกที่ที่เคยเป็นขาวของพื้น (ผ้าคลุม · แผ่นบังมุมจอ · สีพื้นรอบรูฟ้าใน BlobReveal)
+ * พื้นของด่าน: ออฟไวต์อ่อน ๆ · ใช้ทุกที่ที่เคยเป็นขาวของพื้น (ผ้าคลุม · แผ่นบังมุมจอ · สีพื้นรอบรูฟ้าใน BlobReveal)
  * ขอบนอกการ์ดของหน้าเป็นขาว — ผ้าคลุมไล่จากสีนี้เป็นขาวตอนเริ่มคลี่ (PAPER_TO_PAGE) ไม่กระโดดตอนถอดผ้า
  */
 const GATE_PAPER = '#f4f3ef'
 const GATE_PAPER_RGB = '244,243,239'
-/** รางเปล่าของเส้น — เข้มกว่าพื้นนิดเดียว เส้นขาวที่เติมตามความคืบหน้าจึงอ่านออก */
-const GATE_TRACK = '#e3e1db'
+/** รางเปล่าของเส้น — เข้มกว่าพื้นนิดเดียว อมฟ้าให้เข้ากับเส้นที่เติมตามความคืบหน้า */
+const GATE_TRACK = '#dadfe9'
 /** ms ที่ผ้าคลุมไล่จาก GATE_PAPER เป็นขาวของหน้า (เวลาจริง เริ่มพร้อมท่าคลี่) */
 const PAPER_TO_PAGE = 450
 /** สีเริ่มของสต็อปเนื้อแก้ว (ตอนรอ) — มาร์กอัปอ่านจาก GLASS_DARK ชุดเดียวกับท่าคลี่ ไม่ใช่เลขซ้ำอีกที่ */
 const glassRgb = (k: number) => `rgb(${GLASS_DARK[k][0]},${GLASS_DARK[k][1]},${GLASS_DARK[k][2]})`
-/** สี/ทิศไล่ของเนื้อเปลี่ยนเป็นแบบฟ้าในบานภายในเท่านี้ของ MORPH แรก (≈0.3s) */
-const GLASS_TURN = 0.19
+/** สี/ทิศไล่ของเนื้อเปลี่ยนเป็นแบบฟ้าในบาน: เริ่ม/ยาวกี่วินาทีจริงนับจากเริ่มคลี่ */
+const GLASS_TURN_AT = 0.03
+const GLASS_TURN = 0.35
 /**
  * พื้นของด่าน = **ขาว** แล้วค่อยกลายเป็นท้องฟ้าของ hero
  *
@@ -248,7 +256,7 @@ export function Final2026Gate() {
   const sceneReady = useNewHeroReady()
   const [assetsReady, setAssetsReady] = useState(false)
   const [morphing, setMorphing] = useState(false)
-  /** โหลดเสร็จจริงแล้ว — พักครู่หนึ่ง (READY_PAUSE) ก่อนเริ่มคลี่ */
+  /** โหลดเสร็จจริงแล้ว — เส้นที่เหลือเติมจนสุด แล้วคลี่ต่อจากเส้นสุดท้าย */
   const [ready, setReady] = useState(false)
   const [gone, setGone] = useState(false)
   const veil = useRef<HTMLDivElement>(null)
@@ -449,7 +457,15 @@ export function Final2026Gate() {
     const trace: number[][] = []
     /** ขั้นที่ 2 ของม่าน: [กลาง x, กลาง y, รัศมีปากบาน, ความคืบหน้า] ต่อบาน (ดู BlobReveal) */
     const wins = new Float32Array(DOTS * 4)
-    const end = spillAt(DOTS - 1) + SPILL
+    /** บานที่กำลังคลี่ ส่งให้ชั้นสีข้างหลัง: สี่มุม, รัศมีมุม, ระยะตามหลัง (ดู BlobReveal) */
+    const panels = new Float32Array(DOTS * 10)
+    const setPanel = (i: number, pts: Pt[], radius: number, tt: number) => {
+      pts.forEach((q, m) => panels.set([q.x, q.y], i * 10 + m * 2))
+      /* ชั้นสีเริ่มปูดจากเส้นสุดท้ายก่อน แล้วค่อยไล่ทันกันทุกเส้น */
+      panels.set([radius, (DOTS - 1 - i) * 24 * (1 - inOut(tt / 0.3))], i * 10 + 8)
+    }
+    src.forEach((pts, i) => setPanel(i, pts, DOT_H / 2, 0))
+    const end = Math.max(...START) + 0.74 * 0.85 + SPILL
     let raf = 0
     const t0 = performance.now()
     /** แก้วละลายจากกลางบาน: รัศมีรูใสโตจนพ้นมุมไกลสุด เริ่มตอนรูเกือบตรงบาน (ขอบเหลื่อมยังไม่ทันโผล่) */
@@ -498,12 +514,14 @@ export function Final2026Gate() {
     }
     const step = () => {
       const nowMs = performance.now()
-      /* นับด้วยความเร็วอินโทร — ตารางของท่าคลี่ (MORPH, STAGGER, SPILL) ตรงกับฉากเหมือนก่อนเร่ง */
-      const now = ((nowMs - t0) / 1000) * INTRO_SPEED
+      /* นับด้วยความเร็วอินโทร — ตารางของท่าคลี่ (MORPH, START, SPILL) ตรงกับฉากเหมือนก่อนเร่ง */
+      const since = (nowMs - t0) / 1000
+      const now = since * INTRO_SPEED
       const tt = now / MORPH
       const all = clamp01(tt)
-      const turn = inOut(tt / GLASS_TURN)
-      if (tt < GLASS_TURN + 0.05) {
+      /* เส้นค่อย ๆ เปลี่ยนเป็นสีฟ้าในบานระหว่างพองออก */
+      const turn = inOut((since - GLASS_TURN_AT) / GLASS_TURN)
+      if (since < GLASS_TURN_AT + GLASS_TURN + 0.1) {
         stops.current.forEach((el, k) => {
           if (!el) return
           const [a, b] = [GLASS_DARK[k], GLASS_LIGHT[k]]
@@ -530,7 +548,7 @@ export function Final2026Gate() {
       for (let i = 0; i < DOTS; i += 1) {
         const a = src[i]
         const idx = picked[i]
-        const u = inOut((now / MORPH - HOLD - i * STAGGER) / 0.74)
+        const u = unfold((tt - START[i]) / 0.74)
         /**
          * แก้วของเม็ดนี้ค้างไว้จนรูเกือบลงล็อกกับบาน แล้วค่อยใส — ระหว่างทางรูยังไม่ตรงบาน
          * ถ้าใสเร็ว จะเห็นฟ้า/จุดเมฆรอบบานแทรกเข้ามาในรู พอใสตอนท้าย สิ่งที่เผยคือบานจริงพอดี
@@ -602,6 +620,7 @@ export function Final2026Gate() {
             return { x: x0 + (p1.x - x0) * u, y: y0 + (p1.y - y0) * u }
           })
           lastOut[i] = out
+          setPanel(i, out, rr + ((panelScreen.radii[idx] ?? Math.min(b.w, b.h) * 0.17) - rr) * u, tt)
           putOutline(i, pts, out)
           melt(i, out, u)
           wins.set([b.x + b.w / 2, b.y + b.h / 2, Math.min(b.w, b.h) / 2, inOut((tt - spillAt(i)) / SPILL)], i * 4)
@@ -611,6 +630,7 @@ export function Final2026Gate() {
         const r0 = Math.min(a[1].x - a[0].x, a[3].y - a[0].y) * DOT_R
         const wantR = r0 + ((panelScreen.radii[idx] ?? Math.min(b.w, b.h) * 0.17) - r0) * u
         lastOut[i] = out
+        setPanel(i, out, wantR, tt)
         /* วงกลม → มุมมนของบาน (สัดส่วนของด้านสั้น เหมือน Panel ในฉาก) */
         put(i, out, wantR)
         melt(i, out, u)
@@ -618,12 +638,13 @@ export function Final2026Gate() {
       }
 
       /*
-       * ม่านเปิดด้วยหน้ากากทั้งหมด (ดู components/BlobReveal): ขาว → ฟ้า บานจากกลางจอ แล้วฉากจริงไหลออกจากปากบาน
-       * พื้นขาวของม่านถอดตอนบานแรกเริ่มไหล — จากนั้นนอกกรอบการ์ดคือขาวของหน้าเอง (สีเดียวกัน)
+       * ม่านเปิดด้วยหน้ากากทั้งหมด (ดู components/BlobReveal): ชั้นสีแผ่จากขอบบานที่กำลังคลี่ → ฟ้าเต็มจอ → ฉากจริงไหลออกจากปากบาน
+       * รอบบานละลายเป็นฟ้าหมดก่อนใบแรกเริ่มไหล (≈ 0.84s) — รูที่เผยฉากจึงเปิดบนฟ้าเสมอ ไม่ใช่บนชั้นสี
+       * พื้นของม่านถอดตอนบานแรกเริ่มไหล — จากนั้นนอกกรอบการ์ดคือขาวของหน้าเอง (สีเดียวกัน)
        */
-      const gl = blob.current?.set(clamp01((all - 0.02) / 0.56), wins) ?? false
+      const gl = blob.current?.set(clamp01(since / ECHO_LEN), wins, panels) ?? false
       if (gl) {
-        if (veil.current && tt >= spillAt(0)) veil.current.style.background = 'transparent'
+        if (veil.current && tt >= spillAt(DOTS - 1)) veil.current.style.background = 'transparent'
       } else {
         /* ไม่มี WebGL: ทางเดิม — ฟ้า CSS จางขึ้น แล้วม่านจางทิ้งตอนท้าย */
         if (sky.current) sky.current.style.opacity = inOut((all - 0.05) / 0.5).toFixed(3)
@@ -638,6 +659,7 @@ export function Final2026Gate() {
         ;(window as unknown as { __gate?: unknown }).__gate = {
           trace,
           u: +all.toFixed(3),
+          since,
           cur: lastOut.map((q) => q.map((c) => [Math.round(c.x), Math.round(c.y)])),
           want: picked.map((idx) => panelScreen.quads[idx]?.map((c) => [Math.round(c.x), Math.round(c.y)])),
         }
@@ -664,7 +686,7 @@ export function Final2026Gate() {
   useEffect(() => {
     if (morphing || gone) return undefined
     let raf = 0
-    let pauseId = 0
+    let flowing = false
     const tick = (now: number) => {
       const S = split.current
       if (!S.born) S.born = S.last = now
@@ -690,8 +712,11 @@ export function Final2026Gate() {
       if (want > loadView.shown && !splitting) loadView.shown += ready ? Math.min(want - loadView.shown, 0.04) : Math.min((want - loadView.shown) * 0.09, 0.012)
       if (ready && 1 - loadView.shown < 0.004) loadView.shown = 1
       if (loadView.shown >= 1 && !loadView.fullAt) loadView.fullAt = now
-      /* เติมเต็มแล้วจริง → พักสั้น ๆ แล้วคลี่ (ไม่มีท่าเด้งรับ/พองดูด — Joe 2026-12-13 "ดูเด้ง ๆ แปลก") */
-      if (ready && loadView.shown >= 1 && !pauseId) pauseId = window.setTimeout(() => setMorphing(true), READY_PAUSE)
+      /* เติมเต็มแล้วจริง → คลี่ต่อเลย (ไม่มีท่าเด้งรับ/พองดูด — Joe 2026-12-13 "ดูเด้ง ๆ แปลก") */
+      if (ready && loadView.shown >= 1 && !flowing) {
+        flowing = true
+        setMorphing(true)
+      }
       for (let i = 0; i < DOTS; i += 1) {
         /**
          * เต้นด้วยขนาดของช่อง และ "โต" ตามไบต์จริงของไฟล์ฉาก (แบ่งเป็นสามขั้น)
@@ -770,7 +795,6 @@ export function Final2026Gate() {
     raf = requestAnimationFrame(tick)
     return () => {
       cancelAnimationFrame(raf)
-      clearTimeout(pauseId)
     }
   }, [morphing, gone, progress, ready, assetsReady, sceneReady])
 
