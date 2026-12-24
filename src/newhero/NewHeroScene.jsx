@@ -47,7 +47,7 @@ import { heroView } from './heroView'
 import { CardClip } from './cardClip'
 import { SLAB_CURVE, WaveSlab, slabFrame } from './WaveSlab'
 import { heroPointer, holdHeroPointer } from './heroPointer'
-import { IntroClock, introRim, introSet, introSince, introSkip, introTime, outBack as introBack, ribbonStart } from './intro'
+import { IntroClock, introRim, introSet, introSince, introSkip, introTime, outBack as introBack, ribbonDrawn } from './intro'
 import { setNewHeroReady } from './ready'
 import { Entrance, entranceBlend, entranceSample, entranceU } from './Entrance'
 import { portalRide } from './portalRide'
@@ -2605,19 +2605,8 @@ function useRibbonDraw(geo, part, onStep) {
   const drawn = useRef(-1)
   useFrame(() => {
     const t = getTuner()
-    let local = 1
-    if (t.intro > 0.5) {
-      const u = Math.min(1, Math.max(0, (introTime() - ribbonStart(t)) / Math.max(0.01, t.inRibDur)))
-      /**
-       * smootherstep ไม่ใช่ ease-out กำลังสาม — สูตรเดียวกับ ribbonDrawn ใน Entrance.jsx
-       *
-       * ease-out กำลังสามเทน้ำหนักไปที่ช่วงต้น: ท่อนในพอร์ทัล (40% แรก) ถูกวาดจบใน 0.25 วิ
-       * ทั้งที่ทั้งเส้นยาว 1.6 วิ — เห็นเป็นเส้นกระเด็นออกมาแล้วค่อย ๆ คลานต่อ
-       */
-      const e = u * u * u * (u * (u * 6 - 15) + 10)
-      const f = Math.min(0.95, Math.max(0.05, t.inRibSplit))
-      local = part === 'portal' ? Math.min(1, e / f) : Math.min(1, Math.max(0, (e - f) / (1 - f)))
-    }
+    /* สูตรเดียวกับที่ตัวละครใช้ไถลบนเส้นนี้ (./intro ribbonDrawn) */
+    const local = ribbonDrawn(t, part)
     const k = Math.round(RIB_SEGS * local)
     if (k === drawn.current) return
     drawn.current = k
@@ -3593,7 +3582,7 @@ function Scene({ bare = false }) {
               key={i}
               at={t.inWinAt + i * t.inWinStep}
               dur={t.inWinDur}
-              over={t.inOver}
+              over={t.inWinOver}
               rise={t.inWinRise}
               tilt={t.inWinTilt * RAD}
               hold="windows"

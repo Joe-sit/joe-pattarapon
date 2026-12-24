@@ -5,7 +5,7 @@ import { clamp } from '@/joespresso/scene/utils'
 import { getTuner } from './tuner'
 import { heroView } from './heroView'
 import { heroAnchor } from './heroAnchor'
-import { introTime } from './intro'
+import { glide, introTime } from './intro'
 
 /**
  * หัวเรื่อง HTML "UX/UI Designer" อยู่บนระนาบในฉาก 3D + สวิตช์ที่เกาะคำ Designer
@@ -112,7 +112,7 @@ function homography(src, dst, out) {
  * แล้วสวิตช์ป๊อปขึ้นคร่อมคำตามจังหวะเดิมของมัน (Appear) · ไม่มีอินโทร = อยู่เต็มเลย
  */
 const HL_LEAD = 0.2
-const HL_DUR = 0.75
+const HL_DUR = 0.95
 const HL_STAG = 0.1
 const HL_RISE = 26
 const HL_LAST = [-1, -1, -1, -1]
@@ -122,8 +122,8 @@ function entrance(a, t) {
   for (let k = 0; k < a.parts.length; k += 1) {
     const { el: p, i } = a.parts[k]
     if (!p) continue
-    const u = it < 0 ? 0 : clamp((it - at - i * HL_STAG) / HL_DUR, 0, 1)
-    const e = 1 - Math.pow(1 - u, 3)
+    /* เส้นเดียวกับบานของด่านโหลด (glide) — ความหน่วงเป็นภาษาเดียวกันทั้งอินโทร */
+    const e = it < 0 ? 0 : glide((it - at - i * HL_STAG) / HL_DUR)
     if (Math.abs(e - HL_LAST[k]) < 1e-4) continue
     HL_LAST[k] = e
     p.style.opacity = e.toFixed(4)

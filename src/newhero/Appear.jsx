@@ -1,7 +1,7 @@
 import { useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { getTuner } from './tuner'
-import { introSkip, introTime, outBack } from './intro'
+import { glide, introSkip, introTime, outBack } from './intro'
 
 /**
  * ห่อของหนึ่งชิ้นให้ "ปรากฏ" ตามนาฬิกาอินโทร — ขยายจากศูนย์ (เลยเป้านิดแล้วดีดกลับ)
@@ -10,7 +10,7 @@ import { introSkip, introTime, outBack } from './intro'
  * at   = วินาทีที่เริ่มโผล่ นับจากอินโทรเริ่ม
  * rise = ระยะที่ลอยขึ้นมาจากข้างล่าง, tilt = มุมคว่ำเริ่มต้น (เรเดียน) ค่อย ๆ เงยจนตรง
  * dur  = ความยาว
- * over = ความแรงของการเลยเป้า
+ * over = ความแรงของการเลยเป้า (0 = เส้นเดียวกับที่บานของด่านโหลดคลี่ — glide ใน ./intro)
  * ปิดอินโทร (tuner intro = 0) = โผล่ทันทีที่ตำแหน่งจริง
  * hold = ชื่อธงใน introSkip ถ้าธงขึ้น ชิ้นนี้ข้ามท่าโผล่ (มีอย่างอื่นพามันขึ้นเวทีแล้ว)
  */
@@ -39,14 +39,14 @@ export function Appear({ at = 0, dur = 0.5, from = null, rise = 0, tilt = 0, ove
       return
     }
     /**
-     * ผ่อนนุ่ม: ease-out กำลังสามผสมกับการเลยเป้า (over 0 = ไม่เลย) ไม่ใช่สปริงแข็ง ๆ
+     * เลยเป้า (over > 0): ease-out กำลังสามผสมกับการเลยเป้า ไม่ใช่สปริงแข็ง ๆ
      *
      * ป้อน u ที่หน่วงหัวแล้ว (smoothstep) เข้าไปแทน u ดิบ — ทั้ง outBack และ ease-out
      * กำลังสามมีความชันสูงสุดที่จุดเริ่ม (4.1 และ 3) ของจึงกระโดดจากศูนย์ไปเห็นเป็นก้อน
      * ภายในสองเฟรมแรก อ่านเป็น "ป๊อป" ไม่ใช่ "โต" ยิ่งชิ้นใหญ่อย่างบานหน้าต่างยิ่งชัด
      */
     const w = u >= 1 ? 1 : u * u * (3 - 2 * u)
-    const e = u >= 1 ? 1 : over > 0 ? outBack(w, over) * 0.6 + (1 - Math.pow(1 - w, 3)) * 0.4 : 1 - Math.pow(1 - w, 3)
+    const e = u >= 1 ? 1 : over > 0 ? outBack(w, over) * 0.6 + (1 - Math.pow(1 - w, 3)) * 0.4 : glide(u)
     o.visible = true
     o.scale.setScalar(Math.max(1e-4, e))
     // ลอยขึ้นจากข้างล่าง (rise) พร้อมเงยจากท่าคว่ำ (tilt) — ให้เห็นความหนา/มิติตอนโผล่ ไม่ใช่ป๊อปแบน ๆ

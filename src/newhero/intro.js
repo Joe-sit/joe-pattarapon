@@ -31,21 +31,58 @@ export const introSkip = { windows: false, camera: false }
 export const introGate = { clearAt: 0 }
 
 /**
- * วินาทีที่เริ่มวาดริบบิ้น — เลื่อนให้ท่อนนอกหน้าต่างเริ่มงอก (สัดส่วน inRibSplit ของเส้น) พอดีตอนผ้าคลุมจางหมด
+ * เส้นผ่อนกลางของอินโทร = เส้นเดียวกับที่บานของด่านโหลดคลี่ (unfold ใน pages/Final2026Gate): ไซน์ ออกตัวทันที ผ่อนลงยาวครึ่งท่า ไม่เลยเป้า
+ * (Joe 2026-12-24 "จังหวะ ความเร็ว ความหน่วง ของ intro ยังไม่เข้ากับ portal") — เดิมริบบิ้น/กล้อง/ของลอย/หัวเรื่องใช้คนละเส้น บางชิ้นเด้งเลยเป้า
+ */
+export function glide(x) {
+  return 0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, Math.max(0, x)))
+}
+
+/**
+ * ความคืบหน้าของของที่อยู่ในพอร์ทัล (0..1): ทิวทัศน์ (Landscape) และตัวละครตอนเกิดบนริบบิ้น (Entrance) — at/dur เป็นวินาทีของนาฬิกาอินโทร
+ *
+ * บานของด่านโหลดเป็นฟ้าโล่ง ตอนแก้วใสในบานจึงต้องเป็นฟ้าโล่งเหมือนกันก่อน แล้วเนินค่อยดันขึ้นจากขอบล่าง (Joe 2026-12-24
+ * "transition ที่แสดงฉากใน portal ยังไม่เนียน ไม่ต่อเนื่อง" — เดิมเนินกับกังหันยืนครบอยู่แล้ว แก้วใสทีเดียวจึงเป็นการสลับภาพ)
+ * ระหว่างด่านกั้นอยู่ = เต็ม: ของทุกชิ้นถูกวาดจริงใต้ผ้าคลุม shader จึงคอมไพล์ครบก่อนเปิดฉาก
+ */
+export function portalIn(at, dur) {
+  if (getTuner().intro < 0.5) return 1
+  const now = introTime()
+  if (now < 0) return intro.held ? 1 : 0
+  return glide((now - at) / Math.max(0.01, dur))
+}
+
+/**
+ * บานของด่านโหลดลงล็อกครบที่สัดส่วนนี้ของ clearAt (ความยาวคลี่ 0.74 ใน pages/Final2026Gate + เผื่อให้วงที่ฉากไหลออกมาพ้นปากบานก่อน)
+ * ริบบิ้นออกจากปากบานตรงนี้ ไม่ใช่ที่ clearAt: ด่านรุ่นใหม่คลี่เสร็จก่อน clearAt 0.3 วิ รอถึงตอนนั้นจอนิ่งไปราวครึ่งวินาที
+ * ฉากไหลออกจากปากบานใบเดียวกันอยู่พอดี ริบบิ้นจึงโผล่พร้อมขอบรู ไม่ใช่จางขึ้นมาทีหลัง
+ */
+const LAND = 0.77
+
+/**
+ * วินาทีที่เริ่มวาดริบบิ้น — เลื่อนให้ท่อนนอกหน้าต่างเริ่มงอก (สัดส่วน inRibSplit ของเส้น) พอดีตอนบานลงล็อก (LAND)
  * ท่อนในพอร์ทัลยังวาดก่อนหน้านั้นตามปกติ (ช่องเปิดตรงบาน เห็นอยู่แล้ว) ส่งไม้ต่อไม่มีจังหวะหยุด
  */
 export function ribbonStart(t) {
   if (!(introGate.clearAt > 0)) return t.inRibAt
-  const f = Math.min(0.95, Math.max(0.05, t.inRibSplit))
-  /* หา u ที่ smootherstep(u) = f (เส้นเดียวกับ useRibbonDraw) */
-  let lo = 0
-  let hi = 1
-  for (let i = 0; i < 24; i += 1) {
-    const u = (lo + hi) / 2
-    if (u * u * u * (u * (u * 6 - 15) + 10) < f) lo = u
-    else hi = u
-  }
-  return Math.max(t.inRibAt, introGate.clearAt - lo * Math.max(0.01, t.inRibDur))
+  /* u ที่ glide(u) = ส่วนในพอร์ทัล */
+  const u = Math.acos(1 - 2 * ribbonSplit(t)) / Math.PI
+  return Math.max(0, introGate.clearAt * LAND - u * Math.max(0.01, t.inRibDur))
+}
+
+function ribbonSplit(t) {
+  return Math.min(0.95, Math.max(0.05, t.inRibSplit))
+}
+
+/**
+ * ความคืบหน้าของการวาดริบบิ้นตอนนี้ (0..1 ของท่อนนั้น) — part 'portal' = ท่อนในหน้าต่าง, 'outer' = ท่อนข้างนอก
+ * สูตรเดียวให้ทั้งตัววาดเส้น (useRibbonDraw ใน NewHeroScene) และตัวละครที่ไถลบนมัน (Entrance) — ต่างกันเมื่อไรตัวละครไถลบนที่ว่าง
+ */
+export function ribbonDrawn(t, part) {
+  if (t.intro <= 0.5) return 1
+  const e = glide((introTime() - ribbonStart(t)) / Math.max(0.01, t.inRibDur))
+  const f = ribbonSplit(t)
+  return part === 'portal' ? Math.min(1, e / f) : Math.min(1, Math.max(0, (e - f) / (1 - f)))
 }
 
 /** ความเร็วท่าเปิดตัวทั้งชุด (Joe 2026-12-19 "เร็วขึ้นเล็กน้อย") — นาฬิกาอินโทรเดินเร็วกว่าเวลาจริงเท่านี้ ตารางเวลาใน tuner คงเดิม */

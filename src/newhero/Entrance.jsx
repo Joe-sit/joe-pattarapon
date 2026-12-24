@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { getTuner } from './tuner'
-import { armIntro, introTime, resetIntro, ribbonStart } from './intro'
+import { armIntro, introTime, portalIn, resetIntro, ribbonDrawn } from './intro'
 import { portalRide } from './portalRide'
 import { entranceLift } from './entranceLift'
 import { cruiseGrow } from './scrolly'
@@ -121,21 +121,6 @@ function outQuint(t) {
  * (ดู useRibbonDraw / wavePos ใน NewHeroScene) ถ้าตัวละครไถลบนคลื่นเต็มตั้งแต่แรก
  * มันจะลอยเหนือผิวที่ยังแบนอยู่ — สูตรตัวเดียวกับที่ผสมจุดยอด ต้องอ่านจากที่เดียวกัน
  */
-/**
- * ความคืบหน้าของการ "วาด" ริบบิ้นแต่ละท่อนตอนอินโทร (0..1 ของท่อนนั้น)
- *
- * สูตรเดียวกับ useRibbonDraw ใน NewHeroScene ซึ่งตัด draw range ของ geometry ทิ้ง
- * ตามความคืบหน้า — ถ้าตัวละครวิ่งล้ำหน้าปลายที่ยังวาดไม่ถึง มันจะไถลอยู่บนที่ว่าง
- * (ทางเข้าเริ่มที่ enDelay = 1.9 วิ ซึ่งริบบิ้นยังวาดไม่จบ) จึงต้องหนีบไว้ที่ปลายเส้น
- */
-function ribbonDrawn(t, part) {
-  if (t.intro <= 0.5) return 1
-  const u = Math.min(1, Math.max(0, (introTime() - ribbonStart(t)) / Math.max(0.01, t.inRibDur)))
-  const e = u * u * u * (u * (u * 6 - 15) + 10)
-  const f = Math.min(0.95, Math.max(0.05, t.inRibSplit))
-  return part === 'portal' ? Math.min(1, e / f) : Math.min(1, Math.max(0, (e - f) / (1 - f)))
-}
-
 function ribbonWaveNow(t) {
   return ribbonDrawn(t, 'outer')
 }
@@ -674,9 +659,21 @@ function entranceEase(t, p) {
    * อีสซิ่งตัวเดิมเป็นรูปตัว S ทั้งช้าตอนต้นและช้าตอนท้าย พอเอาไปคูณกับตารางที่เร่งขึ้นเรื่อย ๆ
    * ช่วงท้ายมันหักล้างกันพอดี อ่านเป็นความเร็วคงที่ ทั้งที่ตารางเร่งอยู่
    */
-  if (bAmt <= 0) return p
+  if (bAmt <= 0) return brake(p, t.enBrake)
   const bAt = Math.min(0.95, Math.max(0.05, t.enBurstAt))
   return smooth(0, bAt, p) * (1 - bAmt) + outQuint(smooth(bAt, 1, p)) * bAmt
+}
+
+/**
+ * เบรกก่อนถึงที่จอด: ความเร็วคงที่แล้วลดลงเป็นครึ่งลูกคลื่นไซน์ตลอดช่วงท้าย b ของเวลา — ท้ายท่าแบบเดียวกับบานของด่านโหลด
+ * ไม่มีเบรก ตารางที่เร่งถึงปลายทำให้ตัวละครเร็วสุดตรงที่จอดพอดี แล้วหยุดกึกใน 0.2 วิ (วัด 2026-12-24)
+ */
+function brake(p, b) {
+  const B = Math.min(1, Math.max(0, b))
+  const c = 1 - B
+  if (p <= c || B < 1e-3) return p / (1 - B / 2)
+  const s = Math.min(1, (p - c) / B)
+  return (c + B * (s / 2 + Math.sin(Math.PI * s) / (2 * Math.PI))) / (1 - B / 2)
 }
 
 export function entranceU(t, p) {
@@ -709,6 +706,11 @@ export function entranceBlend(t, p) {
   const x = Math.min(1, Math.max(0, (p - (1 - t.enBlend)) / Math.max(1e-6, t.enBlend)))
   return x * x * x * (x * (x * 6 - 15) + 10)
 }
+
+/** วินาที (นาฬิกาอินโทร) ที่ตัวละครโตจากศูนย์บนริบบิ้นตอนเริ่มไถล */
+const BORN = 0.4
+/** เริ่มโผล่หลังตัวเริ่มไถลเท่านี้ (วินาทีของนาฬิกาอินโทร) — ตอนนั้นปลายริบบิ้นเพิ่งลอดใต้เท้าพอดี เร็วกว่านี้เห็นตัวจิ๋วลอยอยู่ใต้ปลายริบบิ้น */
+const BORN_AT = 0.16
 
 /** จำนวนเฟรมที่รอหลังโมเดลขึ้นครบ ก่อนเริ่มนับเวลา — ให้ shader คอมไพล์เสร็จก่อน */
 const WARMUP_FRAMES = 4
@@ -853,7 +855,9 @@ export function Entrance({ replay = 0, ride = null, rideMode = false, pathMode =
        * ต้องคูณสเกลทั้งสองชั้น: ตัวละครค่อย ๆ โตจาก enScale (0.45) ไปเป็นเต็มตัวระหว่างทาง
        * ถ้ายกด้วยระยะของตัวเต็มตั้งแต่ต้น ช่วงที่ยังตัวเล็กจะลอยเหนือผิวเกินครึ่งตัว
        */
-      const grow = t.enScale + (1 - t.enScale) * u
+      /* เกิดบนปลายริบบิ้นตอนเริ่มไถล ไม่ใช่ยืนลอยรอในบานตั้งแต่เปิดฉาก (บานซ้ายเห็นทั้งใบ) */
+      const born = partial || paused ? 1 : Math.max(1e-4, portalIn(t.enDelay + BORN_AT, BORN))
+      const grow = (t.enScale + (1 - t.enScale) * u) * born
       const lift = soleOffset(g, sole) * grow * t.skaterScale
       // gizmo วาดเส้นด้วยค่าเดียวกัน มันไม่มีทางวัดเองได้ (ไม่ได้ถือตัวละครอยู่)
       entranceLift.value = lift

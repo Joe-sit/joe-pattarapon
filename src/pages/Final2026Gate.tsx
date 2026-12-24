@@ -62,10 +62,12 @@ const loadView = { shown: 0, fullAt: 0 }
 /** ความยาวของการมอร์ฟทั้งท่อน (วินาที) */
 const MORPH = 1.6
 /**
- * แต่ละช่องออกตัวเมื่อไร (สัดส่วนของ MORPH, ซ้าย → ขวา) — เส้นสุดท้ายที่เพิ่งเติมเต็มไปก่อน แล้วสองใบที่เหลือตามแทบพร้อมกัน
- * ซ้ายต้องไม่ช้ากว่ากลาง: ใบกลางโตไปทางซ้าย ถ้าใบซ้ายตามหลังมันจะถูกทับระหว่างทาง
+ * แต่ละช่องออกตัวเมื่อไร (สัดส่วนของ MORPH, ซ้าย → ขวา) — พร้อมกันทั้งสามใบ ห้ามเหลื่อม
+ * สามใบอยู่บนระนาบเดียวกัน ขอบบน/ล่างต้องเรียงบนเส้นระยะเส้นเดียวกันทุกเฟรม ขนาดจึงไล่ใหญ่ → เล็กจากซ้ายไปขวา
+ * เคยให้ใบขวาไปก่อน (0.05, 0.065, 0): ระหว่างคลี่มันโตเกินเส้น สูงล้นอีกสองใบ (Joe 2026-12-24 "บานขวาสุดขนาดมันเพี้ยน")
+ * เส้นสุดท้ายยังคลี่ต่อทันทีที่เติมเต็ม เพราะทุกใบเริ่มที่ 0
  */
-const START = [0.05, 0.065, 0]
+const START = [0, 0, 0]
 /**
  * ฉากจริงไหลออกจากปากบาน (ดู components/BlobReveal ขั้นที่ 2) — แต่ละบานเริ่มเมื่อเกือบลงล็อก ยาวเท่านี้ของ MORPH
  * ด่านถอดตัวเมื่อบานสุดท้ายไหลจนเต็มจอ — ไม่มีการจางทั้งแผ่นตอนท้ายอีก
@@ -128,6 +130,18 @@ const glassRgb = (k: number) => `rgb(${GLASS_DARK[k][0]},${GLASS_DARK[k][1]},${G
 /** สี/ทิศไล่ของเนื้อเปลี่ยนเป็นแบบฟ้าในบาน: เริ่ม/ยาวกี่วินาทีจริงนับจากเริ่มคลี่ */
 const GLASS_TURN_AT = 0.03
 const GLASS_TURN = 0.35
+/**
+ * ฟ้าที่ *เห็นจริง* ในบานของฉากตอนเนินยังไม่ขึ้น (วัดจากภาพ 2026-12-24: บน / กลาง / ล่าง ของบานซ้าย กลาง ขวา) — อ่อนกว่าสีตั้งต้นของฟ้า เพราะผ่านกระจกหน้าบานกับเกรดสี
+ * บานซ้ายต่างจากอีกสองใบ (ใหญ่กว่า เห็นฟ้าลงไปต่ำกว่า และมีแถบสะท้อนพาด) แต่ละบานจึงมีไล่สีของตัวเอง
+ * บานไล่เป็นสีนี้ให้เสร็จก่อนแก้วเริ่มใส (~0.7 วิ) วงที่ใสออกจึงเป็นฟ้าทับฟ้า ไม่เห็นรอยเปลี่ยน แล้วเนินค่อยดันขึ้น (inLandAt ใน newhero/tuner)
+ */
+const GLASS_AIR = [
+  [[154, 212, 238], [181, 224, 241], [205, 232, 242]],
+  [[154, 212, 238], [159, 214, 239], [165, 216, 238]],
+  [[155, 212, 238], [159, 214, 239], [164, 215, 238]],
+]
+const GLASS_AIR_AT = 0.34
+const GLASS_AIR_LEN = 0.34
 /**
  * พื้นของด่าน = **ขาว** แล้วค่อยกลายเป็นท้องฟ้าของ hero
  *
@@ -266,9 +280,9 @@ export function Final2026Gate() {
   /** เม็ดแก้ว — ทรงเดียวกับรูบนม่าน วาดทับรูให้เห็นเป็นแก้วใสตอนรอ แล้วละลายเผยฉากจริงตอนคลี่ */
   const glass = useRef<(SVGPathElement | null)[]>([])
   const glassSvg = useRef<SVGSVGElement>(null)
-  /** สต็อปสีของเนื้อ (ลำดับเดียวกับ GLASS_DARK) — ไล่จากฟ้าของเส้นเป็นฟ้าในบานตอนเริ่มคลี่ · glassGrad = ทิศไล่ */
+  /** สต็อปสีของเนื้อ บานละสามสต็อป [บาน × 3 + ลำดับใน GLASS_DARK] — ไล่จากฟ้าของเส้นเป็นฟ้าในบานตอนเริ่มคลี่ · glassGrad = ทิศไล่ของแต่ละบาน */
   const stops = useRef<(SVGStopElement | null)[]>([])
-  const glassGrad = useRef<SVGLinearGradientElement>(null)
+  const glassGrad = useRef<(SVGLinearGradientElement | null)[]>([])
   /** รูใสของแก้วแต่ละเม็ด (วงกลมขอบนุ่มในหน้ากาก) — แก้วละลายจากกลางบานออกไปหาขอบ ไม่จางทั้งแผ่น */
   const iris = useRef<(SVGCircleElement | null)[]>([])
   /** รางของจุด (เทาอ่อน) + กรอบตัดเนื้อแก้วจากล่างขึ้นตามความคืบหน้า — จุดเติมเต็มตามไบต์ที่โหลดได้จริง */
@@ -467,6 +481,8 @@ export function Final2026Gate() {
     src.forEach((pts, i) => setPanel(i, pts, DOT_H / 2, 0))
     const end = Math.max(...START) + 0.74 * 0.85 + SPILL
     let raf = 0
+    /** พื้นขาวของผ้าคลุมถอดไปแล้ว */
+    let bare = false
     const t0 = performance.now()
     /** แก้วละลายจากกลางบาน: รัศมีรูใสโตจนพ้นมุมไกลสุด เริ่มตอนรูเกือบตรงบาน (ขอบเหลื่อมยังไม่ทันโผล่) */
     const melt = (i: number, pts: Pt[], u: number) => {
@@ -521,16 +537,22 @@ export function Final2026Gate() {
       const all = clamp01(tt)
       /* เส้นค่อย ๆ เปลี่ยนเป็นสีฟ้าในบานระหว่างพองออก */
       const turn = inOut((since - GLASS_TURN_AT) / GLASS_TURN)
-      if (since < GLASS_TURN_AT + GLASS_TURN + 0.1) {
-        stops.current.forEach((el, k) => {
+      /* แล้วอ่อนลงเป็นฟ้าที่เห็นจริงในบานของฉาก (GLASS_AIR) ก่อนแก้วใส */
+      const air = inOut((since - GLASS_AIR_AT) / GLASS_AIR_LEN)
+      if (since < GLASS_AIR_AT + GLASS_AIR_LEN + 0.1) {
+        stops.current.forEach((el, n) => {
           if (!el) return
-          const [a, b] = [GLASS_DARK[k], GLASS_LIGHT[k]]
-          const c = a.map((v, m) => v + (b[m] - v) * turn)
+          const k = n % 3
+          const [a, b, real] = [GLASS_DARK[k], GLASS_LIGHT[k], GLASS_AIR[(n / 3) | 0][k]]
+          const c = a.map((v, m) => {
+            const lit = v + (b[m] - v) * turn
+            return m < 3 ? lit + (real[m] - lit) * air : lit
+          })
           el.setAttribute('stop-color', `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`)
           el.setAttribute('stop-opacity', c[3].toFixed(3))
         })
         /* ทิศไล่สี ทะแยง → แนวตั้ง (x2 1 → 0) — บานกว้างใหญ่ ไล่แบบฟ้าจริงคือบนเข้มล่างอ่อน */
-        glassGrad.current?.setAttribute('x2', (1 - turn).toFixed(3))
+        glassGrad.current.forEach((el) => el?.setAttribute('x2', (1 - turn).toFixed(3)))
       }
 
       /**
@@ -640,11 +662,20 @@ export function Final2026Gate() {
       /*
        * ม่านเปิดด้วยหน้ากากทั้งหมด (ดู components/BlobReveal): ชั้นสีแผ่จากขอบบานที่กำลังคลี่ → ฟ้าเต็มจอ → ฉากจริงไหลออกจากปากบาน
        * รอบบานละลายเป็นฟ้าหมดก่อนใบแรกเริ่มไหล (≈ 0.84s) — รูที่เผยฉากจึงเปิดบนฟ้าเสมอ ไม่ใช่บนชั้นสี
-       * พื้นของม่านถอดตอนบานแรกเริ่มไหล — จากนั้นนอกกรอบการ์ดคือขาวของหน้าเอง (สีเดียวกัน)
+       * พื้นของม่านถอดก่อนแก้วเริ่มใส — จากนั้นนอกกรอบการ์ดคือขาวของหน้าเอง (สีเดียวกัน)
        */
       const gl = blob.current?.set(clamp01(since / ECHO_LEN), wins, panels) ?? false
       if (gl) {
-        if (veil.current && tt >= spillAt(DOTS - 1)) veil.current.style.background = 'transparent'
+        /*
+         * ถอดทันทีที่สีถึงขาวของหน้าแล้ว (แคนวาสฟ้ายังทึบทั้งแผ่น แก้วยังปิดรู — ไม่มีใครเห็นตอนถอด) และต้องปิด transition ก่อน:
+         * เดิมถอดตอนบานแรกไหล แล้ว transition 450ms ข้างบนทำให้ขาวค่อย ๆ จางต่อถึง ~1.3 วิ — ลอดออกมาที่รอยตัดรอบรูเป็นเส้นขาวบาง ๆ
+         * รอบบาน กับฝ้าขาวในวงที่ฉากไหลออกมา (Joe 2026-12-24 "เห็นเส้นขาว ๆ ที่บานขวาสุด")
+         */
+        if (!bare && veil.current && since * 1000 >= PAPER_TO_PAGE + 40) {
+          bare = true
+          veil.current.style.transition = 'none'
+          veil.current.style.background = 'transparent'
+        }
       } else {
         /* ไม่มี WebGL: ทางเดิม — ฟ้า CSS จางขึ้น แล้วม่านจางทิ้งตอนท้าย */
         if (sky.current) sky.current.style.opacity = inOut((all - 0.05) / 0.5).toFixed(3)
@@ -865,14 +896,16 @@ export function Final2026Gate() {
             เนื้อแก้วทึบเต็ม — รูใต้เม็ดคือฉากจริง ถ้าแก้วโปร่งแม้ 5% บานจริงที่ยังไม่ตรงตำแหน่ง (หญ้า เมฆลายจุด)
             จะทะลุขึ้นมาเป็นภาพซ้อนเหลื่อม ๆ ในเม็ดที่กำลังคลี่ — แก้วเปิดด้วยการละลายจากกลาง (ดู melt) แทน
           */}
-          <linearGradient ref={glassGrad} id="v3-gate-glass" x1="0" y1="0" x2="1" y2="1">
-            <stop ref={(n) => { stops.current[0] = n }} offset="0" stopColor={glassRgb(0)} />
-            <stop ref={(n) => { stops.current[1] = n }} offset="0.55" stopColor={glassRgb(1)} />
-            <stop ref={(n) => { stops.current[2] = n }} offset="1" stopColor={glassRgb(2)} />
-          </linearGradient>
+          {Array.from({ length: DOTS }, (_, i) => (
+            <linearGradient key={`g${i}`} ref={(n) => { glassGrad.current[i] = n }} id={`v3-gate-glass-${i}`} x1="0" y1="0" x2="1" y2="1">
+              <stop ref={(n) => { stops.current[i * 3] = n }} offset="0" stopColor={glassRgb(0)} />
+              <stop ref={(n) => { stops.current[i * 3 + 1] = n }} offset="0.55" stopColor={glassRgb(1)} />
+              <stop ref={(n) => { stops.current[i * 3 + 2] = n }} offset="1" stopColor={glassRgb(2)} />
+            </linearGradient>
+          ))}
           <linearGradient id="v3-gate-rim" x1="0" y1="0" x2="0" y2="1">
-            <stop ref={(n) => { stops.current[3] = n }} offset="0" stopColor="#ffffff" stopOpacity="0.55" />
-            <stop ref={(n) => { stops.current[4] = n }} offset="1" stopColor="#122c78" stopOpacity="0.45" />
+            <stop offset="0" stopColor="#ffffff" stopOpacity="0.55" />
+            <stop offset="1" stopColor="#122c78" stopOpacity="0.45" />
           </linearGradient>
           {/* รูใสขอบนุ่ม: กลางดำ (ซ่อนแก้ว) ไล่เป็นขาวที่ขอบวง */}
           {/* goo: เบลอแล้วตัด alpha — กล่องที่ใกล้กันหลอมเป็นเนื้อเดียว · วางภาพจริงทับให้สีในกล่องคม */}
@@ -920,8 +953,8 @@ export function Final2026Gate() {
         */}
         {!morphing && (
           <g aria-hidden>
-            <path d={RIM_WARM_LINE} fill="url(#v3-gate-glass)" />
-            <path d={RIM_WARM_BIG} fill="url(#v3-gate-glass)" />
+            <path d={RIM_WARM_LINE} fill="url(#v3-gate-glass-0)" />
+            <path d={RIM_WARM_BIG} fill="url(#v3-gate-glass-0)" />
             <rect x={0} y={0} width={180} height={130} fill={GATE_PAPER} />
           </g>
         )}
@@ -946,7 +979,7 @@ export function Final2026Gate() {
             d=""
             clipPath={`url(#v3-gate-fill-${i})`}
             /* ไม่มีขอบ: ขอบแก้วกลบเส้นหนา 3px และตอนคลี่เป็นกรอบสีอื่นคั่นระหว่างฟ้ากับฟ้าในบาน (Joe 2026-12-19) */
-            fill="url(#v3-gate-glass)"
+            fill={`url(#v3-gate-glass-${i})`}
           />
         ))}
         </g>

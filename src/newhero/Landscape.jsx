@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { useFrame } from '@react-three/fiber'
 import { makeRandom, useDisposable } from '@/joespresso/scene/utils'
 import { CYL, FOLIAGE_MATS, LUMPS, lumpMaterial, SPHERE } from './foliage'
-import { outBack } from './intro'
+import { portalIn, outBack } from './intro'
 import { ridePose } from './ridePose'
 import { getTuner, useTuner } from './tuner'
 
@@ -335,7 +335,7 @@ function bladeGeometry(len, wide, thick) {
  * ใบพัดสามใบอยู่ในกลุ่มเดียวแล้วหมุนทั้งกลุ่ม ถูกกว่าหมุนทีละใบ และมุมระหว่างใบจะไม่เพี้ยน
  * จากการสะสมค่า โคนเสาอ่านความสูงจาก heightAt จึงยืนบนเนินพอดีไม่ว่าจะย้ายไปตรงไหน
  */
-function Turbine({ x, z, h = 15, speed = 0.5, phase = 0, yaw = 0 }) {
+function Turbine({ x, z, h = 15, speed = 0.5, phase = 0, yaw = 0, order = 0 }) {
   const mast = useMemo(() => new THREE.CylinderGeometry(0.16, 0.42, h, 14), [h])
   const blade = useMemo(() => bladeGeometry(h * 0.52, h * 0.075, 0.18), [h])
   const hub = useMemo(() => new THREE.SphereGeometry(h * 0.035, 16, 12), [h])
@@ -344,12 +344,16 @@ function Turbine({ x, z, h = 15, speed = 0.5, phase = 0, yaw = 0 }) {
   useDisposable(mat)
 
   const rotor = useRef()
+  const root = useRef()
   useFrame((_, dt) => {
     if (rotor.current) rotor.current.rotation.z += speed * dt
+    /* งอกจากโคนเสาหลังเนินขึ้นมาแล้วครึ่งทาง ไล่จากซ้ายไปขวา */
+    const t = getTuner()
+    if (root.current) root.current.scale.setScalar(Math.max(1e-4, portalIn(t.inLandAt + t.inLandDur * 0.35 + order * 0.07, t.inLandDur)))
   })
 
   return (
-    <group position={[x, heightAt(x, z), z]} rotation={[0, yaw, 0]}>
+    <group ref={root} position={[x, heightAt(x, z), z]} rotation={[0, yaw, 0]}>
       <mesh geometry={mast} material={mat} position={[0, h / 2, 0]} />
       <group ref={rotor} position={[0, h, h * 0.05]} rotation={[0, 0, phase]}>
         <mesh geometry={hub} material={mat} />
@@ -362,7 +366,7 @@ function Turbine({ x, z, h = 15, speed = 0.5, phase = 0, yaw = 0 }) {
 }
 
 /** ก้อนเมฆ — ลูกกลมกดแบนสามลูกเกาะกัน ลอยข้ามฟ้าแล้ววนกลับมาทางซ้าย */
-function Cloud({ x, y, z, s = 1, speed }) {
+function Cloud({ x, y, z, s = 1, speed, order = 0 }) {
   const geo = useMemo(() => new THREE.SphereGeometry(1, 20, 14), [])
   useDisposable(geo)
   const mat = useMemo(() => new THREE.MeshStandardMaterial({ color: CLOUD, roughness: 1, metalness: 0 }), [])
@@ -373,6 +377,8 @@ function Cloud({ x, y, z, s = 1, speed }) {
     if (!g) return
     g.position.x += speed * dt
     if (g.position.x > LAND_W * 0.6) g.position.x = -LAND_W * 0.6
+    const t = getTuner()
+    g.scale.setScalar(s * Math.max(1e-4, portalIn(t.inLandAt + t.inLandDur * 0.2 + order * 0.07, t.inLandDur)))
   })
   return (
     <group ref={ref} position={[x, y, z]} scale={s}>
@@ -392,6 +398,8 @@ const TURBINES = [
   [9, -23, 6.8, 0.55, 2.2],
 ]
 const TURBINE_XZ = TURBINES.map((t) => [t[0], t[1]])
+/** ลำดับจากซ้ายไปขวาของแต่ละต้น — ใช้ไล่จังหวะงอกตอนอินโทร */
+const TURBINE_ORDER = TURBINES.map((t) => TURBINES.filter((o) => o[0] < t[0]).length)
 
 /**
  * ของประดับบนพื้น — ชิ้นเดียวกับที่ปั้นไว้ในลูกโลก (foliage.jsx)
@@ -698,6 +706,13 @@ export function Landscape({
 
   const scatter = useScatter(seed, Math.round(count))
 
+  /* อินโทร: ผืนพื้นกับทุกอย่างที่ยืนบนมันดันขึ้นจากใต้ขอบล่างของบาน (ฟ้ากับเมฆอยู่กับที่) */
+  const ground = useRef()
+  useFrame(() => {
+    const t = getTuner()
+    if (ground.current) ground.current.position.y = -t.inLandSink * (1 - portalIn(t.inLandAt, t.inLandDur))
+  })
+
   return (
     <group {...rest}>
       {/* ฟ้า — แผ่นตั้งไกลสุด ปิดท้ายผืนพื้นพอดี ไม่ให้เห็นขอบตาราง */}
@@ -705,25 +720,26 @@ export function Landscape({
         <planeGeometry args={[LAND_W * 2.4, 54]} />
         <meshBasicMaterial map={sky} toneMapped={false} />
       </mesh>
-      {/* ดวงอาทิตย์ต่ำเหนือขอบฟ้า — แบนได้ ระยะนั้นไม่มีใครอ่านออกว่าเป็นทรงกลม */}
-      <mesh position={[-3, 2.4, NEAR_Z - LAND_D - 0.8]}>
-        <circleGeometry args={[3.4, 40]} />
-        <meshBasicMaterial color={SUN} toneMapped={false} />
-      </mesh>
-
       <Cloud x={-18} y={10} z={-22} s={0.7} speed={cloudSpeed} />
-      <Cloud x={5} y={12} z={-24} s={0.9} speed={cloudSpeed * 0.72} />
-      <Cloud x={21} y={9} z={-20} s={0.58} speed={cloudSpeed * 1.24} />
+      <Cloud x={5} y={12} z={-24} s={0.9} speed={cloudSpeed * 0.72} order={1} />
+      <Cloud x={21} y={9} z={-20} s={0.58} speed={cloudSpeed * 1.24} order={2} />
 
-      <Terrain />
-      <Path />
-      {SHOW_CARS && <RoadCars />}
+      <group ref={ground}>
+        {/* ดวงอาทิตย์ต่ำเหนือขอบฟ้า — แบนได้ ระยะนั้นไม่มีใครอ่านออกว่าเป็นทรงกลม · อยู่กับผืนพื้น ไม่งั้นโผล่ตอนเนินยังไม่ขึ้น */}
+        <mesh position={[-3, 2.4, NEAR_Z - LAND_D - 0.8]}>
+          <circleGeometry args={[3.4, 40]} />
+          <meshBasicMaterial color={SUN} toneMapped={false} />
+        </mesh>
+        <Terrain />
+        <Path />
+        {SHOW_CARS && <RoadCars />}
 
-      {TURBINES.map(([x, z, h, k, phase], i) => (
-        <Turbine key={i} x={x} z={z} h={h} speed={spin * k} phase={phase} yaw={0.15 * (i % 3) - 0.15} />
-      ))}
+        {TURBINES.map(([x, z, h, k, phase], i) => (
+          <Turbine key={i} x={x} z={z} h={h} speed={spin * k} phase={phase} yaw={0.15 * (i % 3) - 0.15} order={TURBINE_ORDER[i]} />
+        ))}
 
-      <Sprouts items={scatter} lead={growLead} dur={growDur} stagger={growStagger} enabled={grow} />
+        <Sprouts items={scatter} lead={growLead} dur={growDur} stagger={growStagger} enabled={grow} />
+      </group>
     </group>
   )
 }
